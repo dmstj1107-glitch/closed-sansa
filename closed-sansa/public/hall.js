@@ -1,0 +1,333 @@
+import * as THREE from '/vendor/three.module.js';
+
+const $ = id => document.getElementById(id);
+const note = text => { $('note').firstElementChild.textContent = text; };
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true });
+} catch (e) {
+  note('이 브라우저에서는 3D 화면(WebGL)을 켤 수 없습니다.');
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0e1319);
+scene.fog = new THREE.Fog(0x1b2530, 14, 44); // 먼 곳은 밤안개에 잠긴다
+const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 200);
+
+scene.add(new THREE.HemisphereLight(0xaab8cc, 0x2a1c14, 1.25));
+const sun = new THREE.DirectionalLight(0x9fb4d0, 0.7);
+sun.position.set(6, 12, 8);
+scene.add(sun);
+const candle = new THREE.PointLight(0xffd0a0, 24, 24);
+candle.position.set(0, 4, -9);
+scene.add(candle);
+
+const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
+const M = {
+  floor: mat(0x5a4230), plank: mat(0x35271d), wall: mat(0x6b6456), red: mat(0x8a3929), teal: mat(0x2f685e),
+  gold: mat(0xc99a4b, { emissive: 0x2a1c04 }), dark: mat(0x2a211c), cushion: mat(0x6e2f24), mine: mat(0xe8b45a, { emissive: 0x4a3208 }),
+  robe: mat(0x8d8f8a), skin: mat(0xd9ac84), flame: new THREE.MeshBasicMaterial({ color: 0xffd27a }),
+};
+const G = {
+  box: new THREE.BoxGeometry(1, 1, 1),
+  ball: new THREE.SphereGeometry(1, 20, 14),
+  cyl: new THREE.CylinderGeometry(1, 1, 1, 24),
+  cone: new THREE.CylinderGeometry(0.55, 1, 1, 20),
+};
+function add(parent, geo, material, [sx, sy, sz], [x, y, z]) {
+  const m = new THREE.Mesh(geo, material);
+  m.scale.set(sx, sy, sz);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+}
+
+/* ---------- 법당 ---------- */
+// 벽은 안쪽 면만 그려서, 시점이 벽 밖으로 나가도 안이 가려지지 않는다.
+function wall(w, h, x, y, z, ry, material = M.wall) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+  m.position.set(x, y, z);
+  m.rotation.y = ry;
+  scene.add(m);
+}
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 28), M.floor);
+floor.rotation.x = -Math.PI / 2;
+floor.position.z = -1;
+scene.add(floor);
+for (let x = -11; x <= 11; x += 1.1) add(scene, G.box, M.plank, [0.04, 0.01, 28], [x, 0.005, -1]);
+wall(24, 9, 0, 4.5, -15, 0);
+wall(28, 9, -12, 4.5, -1, Math.PI / 2);
+wall(28, 9, 12, 4.5, -1, -Math.PI / 2);
+wall(24, 9, 0, 4.5, 13, Math.PI);
+for (const x of [-11.4, 11.4]) for (const z of [-14.4, -8, -1, 6, 12.4]) {
+  add(scene, G.cyl, M.red, [0.4, 8, 0.4], [x, 4, z]);
+  add(scene, G.box, M.teal, [1.2, 0.5, 1.2], [x, 8.1, z]);
+}
+add(scene, G.box, M.teal, [23, 0.6, 0.6], [0, 8.4, -14.4]);
+add(scene, G.box, M.red, [23, 0.3, 0.5], [0, 7.9, -14.4]);
+
+/* 수미단과 불상 */
+add(scene, G.box, M.red, [8, 1.6, 3], [0, 0.8, -12]);
+add(scene, G.box, M.gold, [8.2, 0.18, 3.2], [0, 1.65, -12]);
+add(scene, G.box, M.teal, [7.2, 0.7, 0.1], [0, 0.8, -10.45]);
+const buddha = new THREE.Group();
+buddha.position.set(0, 1.75, -12.2);
+scene.add(buddha);
+add(buddha, G.cyl, M.teal, [1.7, 0.35, 1.3], [0, 0.18, 0]);
+for (let i = 0; i < 14; i++) {
+  const a = (i / 14) * Math.PI * 2;
+  add(buddha, G.ball, M.gold, [0.28, 0.2, 0.28], [Math.cos(a) * 1.6, 0.4, Math.sin(a) * 1.2]);
+}
+add(buddha, G.ball, M.gold, [1.45, 0.45, 1.0], [0, 0.75, 0]);      // 결가부좌
+add(buddha, G.cone, M.gold, [0.85, 1.7, 0.6], [0, 1.75, 0]);       // 몸
+add(buddha, G.ball, M.gold, [0.34, 0.22, 0.3], [0, 1.15, 0.8]);    // 손
+add(buddha, G.ball, M.gold, [0.52, 0.62, 0.5], [0, 3.1, 0]);       // 머리
+add(buddha, G.ball, M.gold, [0.22, 0.2, 0.22], [0, 3.75, 0]);      // 육계
+const halo = add(buddha, G.cyl, mat(0x9a6a24, { emissive: 0x2a1a02 }), [1.5, 0.08, 1.5], [0, 3.0, -0.75]);
+halo.rotation.x = Math.PI / 2;
+for (const x of [-3, 3]) {
+  add(scene, G.cyl, M.wall, [0.14, 0.9, 0.14], [x, 2.2, -11.3]);
+  add(scene, G.ball, M.flame, [0.1, 0.2, 0.1], [x, 2.85, -11.3]);
+}
+
+/* ---------- 산사의 밤: 연등, 창밖의 달, 낮게 깔린 안개 ---------- */
+const flat = color => new THREE.MeshBasicMaterial({ color, fog: false });
+const lanternColors = [flat(0xc8563c), flat(0x3f8a7c), flat(0xe8b45a)];
+for (const x of [-9.8, 9.8]) for (let i = 0; i < 9; i++) {
+  const z = -12 + i * 2.8;
+  add(scene, G.cyl, M.dark, [0.015, 2, 0.015], [x, 7.2, z]);
+  add(scene, G.ball, lanternColors[i % 3], [0.34, 0.4, 0.34], [x, 5.9, z]);
+  add(scene, G.cyl, M.gold, [0.16, 0.08, 0.16], [x, 6.32, z]);
+}
+for (const x of [-2.9, 2.9]) { // 불단 양옆의 연등
+  add(scene, G.cyl, M.dark, [0.015, 3, 0.015], [x, 6.6, -10.8]);
+  add(scene, G.ball, lanternColors[x < 0 ? 0 : 1], [0.38, 0.45, 0.38], [x, 4.7, -10.8]);
+  add(scene, G.cyl, M.gold, [0.18, 0.09, 0.18], [x, 5.17, -10.8]);
+}
+for (const x of [-7.8, 7.8]) { // 달이 비치는 둥근 창
+  const frame = new THREE.Mesh(new THREE.CircleGeometry(1.7, 40), M.dark);
+  const sky = new THREE.Mesh(new THREE.CircleGeometry(1.5, 40), flat(0x223246));
+  frame.position.set(x, 4.6, -14.96);
+  sky.position.set(x, 4.6, -14.94);
+  scene.add(frame, sky);
+}
+const moon = new THREE.Mesh(new THREE.CircleGeometry(0.55, 32), flat(0xe9e1cd));
+moon.position.set(7.4, 5, -14.92);
+scene.add(moon);
+
+const puff = document.createElement('canvas');
+puff.width = puff.height = 128;
+const pg = puff.getContext('2d');
+const fade = pg.createRadialGradient(64, 64, 0, 64, 64, 64);
+fade.addColorStop(0, 'rgba(195,206,210,.55)');
+fade.addColorStop(1, 'rgba(195,206,210,0)');
+pg.fillStyle = fade;
+pg.fillRect(0, 0, 128, 128);
+const mistMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(puff), transparent: true, opacity: 0.3, depthWrite: false });
+const mists = [[-9, -9], [9, -7], [-10, 3], [10, 6], [-4, -13], [5, 11]].map(([x, z]) => {
+  const s = new THREE.Sprite(mistMat);
+  s.scale.set(11, 2.6, 1);
+  s.position.set(x, 0.7, z);
+  s.userData.x = x;
+  scene.add(s);
+  return s;
+});
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- 방석 100개: 불단 가까운 가운데 자리부터 채운다 ---------- */
+const seats = [];
+for (let r = 0; r < 10; r++) for (let c = 0; c < 10; c++) seats.push(new THREE.Vector3((c - 4.5) * 1.8, 0, -6 + r * 1.7));
+seats.sort((a, b) => Math.hypot(a.x, (a.z + 6) * 1.6) - Math.hypot(b.x, (b.z + 6) * 1.6));
+const cushions = seats.map(p => add(scene, G.box, M.cushion, [1.3, 0.16, 1.25], [p.x, 0.09, p.z]));
+
+/* ---------- 앉아 있는 사람 ---------- */
+function label(text, mine) {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  g.font = 'bold 30px serif';
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineWidth = 6; g.strokeStyle = '#14100d'; g.strokeText(text, 128, 32);
+  g.fillStyle = mine ? '#ffd27a' : '#f3ecd9'; g.fillText(text, 128, 32);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false }));
+  s.scale.set(1.5, 0.375, 1);
+  return s;
+}
+
+const people = new Map(); // id -> 앉은 모습
+let myId = null;
+
+function sit(person, mine) {
+  const root = new THREE.Group();
+  root.position.copy(seats[person.seat]);
+  const body = new THREE.Group(); // 절할 때 앞으로 숙이는 부분
+  root.add(body);
+  add(root, G.ball, M.robe, [0.56, 0.2, 0.42], [0, 0.33, 0]);          // 다리
+  add(body, G.cone, M.robe, [0.36, 0.72, 0.28], [0, 0.72, 0.05]);      // 몸
+  add(body, G.ball, M.skin, [0.23, 0.25, 0.23], [0, 1.28, 0.03]);      // 머리
+  const rest = add(body, G.ball, M.skin, [0.17, 0.08, 0.12], [0, 0.55, -0.34]); // 무릎 위 손
+  const palms = add(body, G.ball, M.skin, [0.07, 0.2, 0.08], [0, 0.93, -0.33]); // 합장한 손
+  palms.visible = false;
+  const name = label(person.name, mine);
+  name.position.y = 1.85;
+  root.add(name);
+  scene.add(root);
+  if (mine) cushions[person.seat].material = M.mine;
+  people.set(person.id, { root, body, rest, palms, name, seat: person.seat, act: null, start: 0 });
+}
+function leave(id) {
+  const p = people.get(id);
+  if (!p) return;
+  scene.remove(p.root);
+  p.name.material.map.dispose();
+  p.name.material.dispose();
+  cushions[p.seat].material = M.cushion;
+  people.delete(id);
+}
+const clearAll = () => { for (const id of [...people.keys()]) leave(id); };
+
+const DURATION = { hapjang: 2.2, bow: 3.2 };
+function perform(id, act) {
+  const p = people.get(id);
+  if (p) { p.act = act; p.start = performance.now(); }
+}
+function pose(p, now) {
+  let t = p.act ? (now - p.start) / 1000 / DURATION[p.act] : 1;
+  if (t >= 1) { p.act = null; t = 0; }
+  // 0에서 시작해 잠시 머물렀다가 0으로 돌아온다.
+  const k = p.act ? Math.min(1, Math.sin(Math.PI * t) * 1.6) : 0;
+  p.palms.visible = !!p.act;
+  p.rest.visible = !p.act;
+  const lean = p.act === 'bow' ? k * 1.35 : p.act === 'hapjang' ? k * 0.2 : 0;
+  p.body.rotation.x = -lean;
+  p.body.position.set(0, 0.35 * (1 - Math.cos(lean)), -0.35 * Math.sin(lean) * 0.3);
+}
+
+/* ---------- 시점: 끌면 둘러보기, 두 손가락이면 확대·축소 ---------- */
+const view = { yaw: 0, pitch: 0.62, dist: 9.5, target: new THREE.Vector3(0, 1.4, -6) };
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function lookAtSeat(seat) {
+  const s = seats[seat];
+  view.target.set(s.x * 0.7, 1.8, s.z - 1.8);
+  view.yaw = 0; view.pitch = 0.62; view.dist = 9.5;
+}
+function placeCamera() {
+  const c = Math.cos(view.pitch) * view.dist;
+  camera.position.set(
+    clamp(view.target.x + Math.sin(view.yaw) * c, -11, 11),
+    view.target.y + Math.sin(view.pitch) * view.dist,
+    clamp(view.target.z + Math.cos(view.yaw) * c, -9.5, 12.5));
+  camera.lookAt(view.target);
+}
+const zoom = factor => { view.dist = clamp(view.dist * factor, 3, 18); };
+
+const canvas = $('view');
+const fingers = new Map();
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+});
+canvas.addEventListener('pointermove', e => {
+  const f = fingers.get(e.pointerId);
+  if (!f) return;
+  const before = [...fingers.values()].map(v => ({ ...v }));
+  const dx = e.clientX - f.x, dy = e.clientY - f.y;
+  f.x = e.clientX; f.y = e.clientY;
+  if (fingers.size === 1) {
+    view.yaw -= dx * 0.006;
+    view.pitch = clamp(view.pitch + dy * 0.004, 0.05, 1.25);
+  } else if (fingers.size === 2) {
+    const now = [...fingers.values()];
+    const gap = list => Math.hypot(list[0].x - list[1].x, list[0].y - list[1].y);
+    if (gap(now) > 0) zoom(gap(before) / gap(now));
+  }
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  canvas.addEventListener(type, e => fingers.delete(e.pointerId));
+canvas.addEventListener('wheel', e => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+
+/* ---------- 목탁: 소리 파일 없이 만든다 ---------- */
+let ac;
+function moktak() {
+  ac ??= new (window.AudioContext || window.webkitAudioContext)();
+  ac.resume();
+  const t = ac.currentTime;
+  // 속이 빈 나무: 빠르게 떨어지는 두 음
+  for (const [from, to, vol, len] of [[820, 520, 0.6, 0.16], [1650, 1180, 0.22, 0.07]]) {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + 0.04);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    o.connect(g).connect(ac.destination);
+    o.start(t); o.stop(t + len);
+  }
+}
+
+for (const b of document.querySelectorAll('button[data-act]')) b.addEventListener('click', () => {
+  const act = b.dataset.act;
+  if (act === 'moktak') { moktak(); note('똑.'); return; }
+  perform(myId, act);
+  if (socket?.readyState === 1) socket.send(JSON.stringify({ act }));
+  note(act === 'bow' ? '마음을 낮추고 절합니다.' : '두 손을 모읍니다.');
+});
+
+/* ---------- 서버 연결 ---------- */
+let socket, max = 100, roomNo = 1, wait = 1000;
+const showCount = () => { $('count').innerHTML = `제${roomNo}법당 <b>${people.size}/${max}</b>`; };
+function connect() {
+  socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`);
+  socket.onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.type === 'welcome') {
+      clearAll();
+      wait = 1000;
+      myId = m.me.id; max = m.max; roomNo = m.room;
+      for (const p of m.people) sit(p, p.id === myId);
+      $('myName').textContent = m.me.name;
+      lookAtSeat(m.me.seat);
+      note(`안개가 걷힙니다. ${m.me.name} 님의 방석은 금빛입니다.`);
+      $('mist').classList.add('clear');
+    }
+    if (m.type === 'join') sit(m.person, false);
+    if (m.type === 'leave') leave(m.id);
+    if (m.type === 'act') perform(m.id, m.act);
+    showCount();
+  };
+  socket.onclose = () => {
+    clearAll();
+    $('count').textContent = `–/${max}`;
+    $('myName').textContent = '자리를 찾는 중';
+    note('연결이 끊겼습니다. 다시 찾아가는 중입니다.');
+    setTimeout(connect, wait);
+    wait = Math.min(wait * 2, 10000);
+  };
+}
+
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+connect();
+
+renderer.setAnimationLoop(() => {
+  const now = performance.now();
+  placeCamera();
+  for (const [id, p] of people) {
+    pose(p, now);
+    const far = camera.position.distanceTo(p.root.position);
+    p.name.visible = id === myId || (far > 6 && far < 13); // 너무 가깝거나 먼 이름은 숨긴다
+  }
+  candle.intensity = 24 + Math.sin(now / 130) * 2;
+  if (!calm) for (const m of mists) m.position.x = m.userData.x + Math.sin(now / 9000 + m.userData.x) * 2.2;
+  renderer.render(scene, camera);
+});

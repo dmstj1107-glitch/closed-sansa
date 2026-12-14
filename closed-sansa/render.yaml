@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: closed-sansa
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
