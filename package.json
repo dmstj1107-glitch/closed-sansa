@@ -1,0 +1,8 @@
+{
+  "name": "closed-sansa-root",
+  "private": true,
+  "scripts": {
+    "postinstall": "npm install --prefix closed-sansa",
+    "start": "node closed-sansa/server.js"
+  }
+}
