@@ -1,5 +1,11 @@
 import * as THREE from '/vendor/three.module.js';
 
+// 산문의 다섯 관문을 지나야 법당에 들 수 있다. 시험할 때는 /hall.html?preview
+try {
+  const journey = JSON.parse(localStorage.getItem('closed-sansa-v2') || '{}');
+  if (journey.stage !== 5 && !location.search.includes('preview')) location.replace('/');
+} catch (e) {}
+
 const $ = id => document.getElementById(id);
 const note = text => { $('note').firstElementChild.textContent = text; };
 
@@ -272,10 +278,12 @@ function moktak() {
 
 for (const b of document.querySelectorAll('button[data-act]')) b.addEventListener('click', () => {
   const act = b.dataset.act;
-  if (act === 'moktak') { moktak(); note('똑.'); return; }
+  if (act === 'moktak') { moktak(); note('똑.'); offer(act); return; }
+  if (act === 'bow' && people.get(myId)?.act === 'bow') return; // 한 번의 절을 마친 뒤에
   perform(myId, act);
   if (socket?.readyState === 1) socket.send(JSON.stringify({ act }));
   note(act === 'bow' ? '마음을 낮추고 절합니다.' : '두 손을 모읍니다.');
+  offer(act);
 });
 
 /* ---------- 서버 연결 ---------- */
@@ -310,6 +318,153 @@ function connect() {
   };
 }
 
+/* ---------- 법당의 수수께끼 (각자 따로 푼다) ---------- */
+const HALL_KEY = 'closed-sansa-hall';
+let step = 0; // 0 예 올리기, 1 지나온 길, 2 내려놓기, 3 새벽
+try { step = Number(localStorage.getItem(HALL_KEY)) || 0; } catch (e) {}
+const keep = () => { try { localStorage.setItem(HALL_KEY, step); } catch (e) {} };
+let acts = [], path = [], hint = 0;
+
+function ring(freqs, dur = 1.6) {
+  ac ??= new (window.AudioContext || window.webkitAudioContext)();
+  ac.resume();
+  for (const hz of freqs) {
+    const o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime;
+    o.frequency.value = hz;
+    g.gain.setValueAtTime(0.15, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(ac.destination);
+    o.start(t); o.stop(t + dur);
+  }
+}
+function words(text, w, h, size, color, vertical) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.font = `bold ${size}px serif`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = color;
+  if (vertical) [...text].forEach((ch, i) => g.fillText(ch, w / 2, (i + 0.7) * size * 1.15));
+  else g.fillText(text, w / 2, h / 2);
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+// 주련: 첫 번째 단서
+const boards = [[-2.15, '모으고낮추고'], [2.15, '울려깨워라']].map(([x, text]) => {
+  const board = add(scene, G.box, mat(0x1b2318), [0.66, 3.2, 0.12], [x, 3.9, -10.6]);
+  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 2.9), new THREE.MeshBasicMaterial({ map: words(text, 96, 480, 62, '#e8b45a', true), transparent: true }));
+  face.position.set(x, 3.9, -10.52);
+  face.userData.board = board.userData.board = true;
+  scene.add(face);
+  return face;
+});
+
+// 지나온 길의 등: 두 번째 수수께끼
+const memory = [['drum', '북', -2.2], ['pagoda', '탑', -0.73], ['pillar', '기둥', 0.73], ['sword', '검', 2.2]].map(([key, text, x]) => {
+  const off = mat(0x4a4038), on = mat(0xe8b45a, { emissive: 0xa06a18 });
+  const lamp = add(scene, G.ball, off, [0.44, 0.52, 0.44], [x, 1.5, -9.4]);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: words(text, 128, 64, 40, '#fff3d6'), transparent: true, depthTest: false }));
+  tag.scale.set(1.05, 0.52, 1);
+  tag.position.set(x, 1.5, -8.85);
+  scene.add(tag);
+  lamp.userData.lamp = tag.userData.lamp = key;
+  return { key, lamp, tag, off, on };
+});
+
+let sky; // 마지막에 떠오르는 연등
+function apply() {
+  for (const m of memory) {
+    m.lamp.visible = m.tag.visible = step === 1 || step === 2;
+    m.lamp.material = step >= 2 ? m.on : m.off;
+  }
+  halo.material.emissive.set(step >= 2 ? 0xc88a20 : 0x2a1a02);
+  if (step >= 3) { scene.background.set(0x8a6a72); scene.fog.color.set(0xb08a80); }
+}
+const faceAltar = () => { view.target.set(0, 2.6, -10); view.yaw = 0; view.pitch = 0.22; view.dist = 10; };
+
+function offer(act) {
+  if (step !== 0) return;
+  acts = [...acts, act].slice(-5);
+  if (acts.join() !== 'hapjang,bow,bow,bow,moktak') return;
+  step = 1; hint = 0; keep(); apply(); faceAltar();
+  ring([330, 495, 660], 2.5);
+  note('불단 앞에 네 개의 등이 내려왔습니다. 눌러 보세요.');
+}
+
+function close() { $('panel').hidden = true; $('panel').innerHTML = ''; }
+function riddle() {
+  const PAGES = [
+    { text: '주련의 글<br>"두 손을 모아 마음을 모으고,<br>세 번 몸을 낮춰 나를 낮추고,<br>한 번 울려 잠을 깨워라."', hints: ['아래 세 버튼으로 풀 수 있습니다.', '버튼을 순서대로 누르세요. 절은 한 번 끝난 뒤에 다시 합니다.', '합장 1번 → 절하기 3번 → 목탁 1번'] },
+    { text: '"들어온 길을 잊지 마라.<br>처음 지난 곳부터 차례로 등을 밝혀라."', hints: ['산문에서 지나온 관문을 떠올리세요.', '일주문, 천왕문, 범종각, 석탑을 뜻하는 등입니다.', '기둥 → 검 → 북 → 탑 순서로 누르세요.'] },
+  ];
+  const page = PAGES[step];
+  if (!page) return step === 2 ? letGo() : ending();
+  $('panel').innerHTML = `<p>${page.text}</p>${hint ? `<p>힌트 ${hint}/3: ${page.hints[hint - 1]}</p>` : ''}<div>${hint < 3 ? '<button id="more">힌트</button>' : ''}<button id="shut">닫기</button></div>`;
+  $('panel').hidden = false;
+  $('shut').onclick = close;
+  if ($('more')) $('more').onclick = () => { hint++; riddle(); };
+}
+// 적은 글은 이 화면에만 그려지고, 저장하지도 보내지도 않는다.
+function letGo() {
+  $('panel').innerHTML = '<p>마지막입니다. 오늘 내려놓고 싶은 것을 한 줄 적으세요.<br>적은 글은 저장하거나 보내지 않습니다.</p><form id="release"><input id="burden" maxlength="20" autocomplete="off" aria-label="내려놓고 싶은 것"><div><button>띄워 보내기</button><button type="button" id="shut">닫기</button></div></form>';
+  $('panel').hidden = false;
+  $('shut').onclick = close;
+  $('release').onsubmit = e => {
+    e.preventDefault();
+    const text = $('burden').value.trim();
+    if (!text) return;
+    close();
+    $('burden')?.blur();
+    sky = new THREE.Group();
+    add(sky, G.ball, mat(0xe8b45a, { emissive: 0xb06a20 }), [0.7, 0.8, 0.7], [0, 0, 0]);
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: words(text, 640, 80, 30, '#fff3d6'), transparent: true, depthTest: false }));
+    tag.scale.set(4.8, 0.6, 1);
+    tag.position.y = -1.2;
+    sky.add(tag);
+    sky.position.set(0, 2.2, -7.5);
+    scene.add(sky);
+    step = 3; keep(); apply(); faceAltar();
+    ring([262, 392, 523, 784], 5);
+    note('글자가 연등이 되어 떠오릅니다.');
+    setTimeout(ending, 6000);
+  };
+}
+function ending() {
+  $('panel').innerHTML = '<p>새벽이 밝았습니다.<br>닫힌 것은 산사가 아니라 마음이었습니다.</p><div><button id="stayHere">법당에 머물기</button><button id="again">법당 수수께끼 다시</button></div>';
+  $('panel').hidden = false;
+  $('stayHere').onclick = close;
+  $('again').onclick = () => { step = 0; keep(); location.reload(); };
+}
+
+const ray = new THREE.Raycaster();
+let down;
+canvas.addEventListener('pointerdown', e => { down = fingers.size === 1 ? { x: e.clientX, y: e.clientY } : null; });
+canvas.addEventListener('pointerup', e => {
+  if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
+  ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
+  const targets = [...boards, ...memory.filter(m => m.lamp.visible).flatMap(m => [m.lamp, m.tag])];
+  const found = ray.intersectObjects(targets)[0]?.object;
+  if (!found) return;
+  if (found.userData.board) return riddle();
+  if (step !== 1) return;
+  const chosen = memory.find(m => m.key === found.userData.lamp);
+  path.push(chosen.key);
+  chosen.lamp.material = chosen.on;
+  ring([440 + path.length * 110]);
+  const answer = ['pillar', 'sword', 'drum', 'pagoda'];
+  if (path.some((k, i) => k !== answer[i])) {
+    path = []; apply(); note('바람에 등이 꺼졌습니다. 처음부터 다시.');
+  } else if (path.length === 4) {
+    step = 2; hint = 0; keep(); apply(); ring([330, 495, 660], 3);
+    note('광배가 환하게 빛납니다.');
+    setTimeout(letGo, 1500);
+  }
+});
+$('riddleBtn').onclick = () => $('panel').hidden ? riddle() : close();
+apply();
+
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
@@ -329,5 +484,6 @@ renderer.setAnimationLoop(() => {
   }
   candle.intensity = 24 + Math.sin(now / 130) * 2;
   if (!calm) for (const m of mists) m.position.x = m.userData.x + Math.sin(now / 9000 + m.userData.x) * 2.2;
+  if (sky && sky.position.y < 9) { sky.position.y += 0.012; sky.position.x = Math.sin(now / 900) * 0.3; }
   renderer.render(scene, camera);
 });

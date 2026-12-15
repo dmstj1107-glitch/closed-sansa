@@ -45,6 +45,15 @@ header button{font-size:.8rem}
 .sheet p{margin:0;font-size:.9rem}
 .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 input{width:5.5em;text-align:center;background:var(--hanji);color:var(--ink);border:2px solid var(--red);border-radius:3px;padding:6px;font-size:1.2rem}
+header h1 small{font-size:.75rem;color:var(--mist);font-weight:400}
+#slots{display:flex;gap:8px}
+.next{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:1;white-space:nowrap;box-shadow:0 0 18px rgba(232,180,90,.5)}
+.stage.circle svg{touch-action:none;cursor:grab}
+.pulse{animation:pulse .6s ease-out}
+@keyframes pulse{30%{filter:brightness(1.9) drop-shadow(0 0 8px #e8b45a)}}
+.door{transition:transform 2.5s ease}
+.scene-in{animation:lift 1.6s ease-out}
+.label{font-size:13px;fill:#e9e1cd;font-family:'Noto Serif KR',serif}
 .clear{animation:lift 2.4s ease-out}
 @keyframes lift{from{filter:blur(8px);opacity:.3}to{filter:blur(0);opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -56,15 +65,15 @@ body{margin:0}[hidden]{display:none!important}
 
 <div class="app">
  <header>
-  <h1 id="place">일주문</h1>
-  <a class="hall" href="/hall.html">법당</a>
+  <h1><span id="place">일주문</span> <small id="step">1/5</small></h1>
+  <a class="hall" id="hallLink" href="/hall.html" hidden>법당</a>
   <button id="hintBtn">힌트</button>
   <button id="soundBtn" aria-pressed="true">소리 켬</button>
   <button id="resetBtn">처음부터</button>
  </header>
 
  <main class="stage" id="stage">
-  <svg viewBox="0 0 360 440" preserveAspectRatio="xMidYMax meet" aria-label="안개 낀 밤의 일주문">
+  <svg id="svg" viewBox="0 0 360 440" preserveAspectRatio="xMidYMax meet">
    <defs>
     <radialGradient id="glow"><stop offset="0" stop-color="#e8b45a" stop-opacity=".8"/><stop offset="1" stop-color="#e8b45a" stop-opacity="0"/></radialGradient>
     <radialGradient id="fg"><stop offset="0" stop-color="#c3ced2" stop-opacity=".28"/><stop offset="1" stop-color="#c3ced2" stop-opacity="0"/></radialGradient>
@@ -76,7 +85,24 @@ body{margin:0}[hidden]{display:none!important}
    <path d="M-40 345 H400 V440 H-40Z" fill="#161d23"/>
    <path d="M150 345 L210 345 L270 440 L90 440Z" fill="#2b343b"/>
 
-   <!-- 일주문: 한 줄로 선 두 기둥 -->
+   <g id="scene"></g>
+   <ellipse class="fog b" cx="210" cy="362" rx="270" ry="46" fill="url(#fg)" style="pointer-events:none"/>
+  </svg>
+  <button class="primary next" id="next" hidden></button>
+  <div class="sheet" id="sheet" hidden></div>
+  <div class="veil" id="veil"></div>
+ </main>
+
+ <p class="msg" id="msg" role="status" aria-live="polite"></p>
+ <div class="inv">
+  <span>소지품</span>
+  <div id="slots"></div>
+  <span class="itemname" id="itemName"></span>
+ </div>
+</div>
+
+<svg hidden><template id="t-ilju">
+<!-- 일주문: 한 줄로 선 두 기둥 -->
    <g>
     <rect x="86" y="150" width="20" height="196" fill="#6e2f24"/><rect x="254" y="150" width="20" height="196" fill="#6e2f24"/>
     <path d="M80 346 h32 v14 h-32Z M248 346 h32 v14 h-32Z" fill="#59656c"/>
@@ -107,170 +133,8 @@ body{margin:0}[hidden]{display:none!important}
     <g stroke="#1a2025" stroke-width="2.5" opacity=".8"><path d="M151 386h58M146 394h70M156 402h48"/></g>
     <rect class="ring" x="124" y="370" width="114" height="44"/>
    </g>
-   <ellipse class="fog b" cx="210" cy="362" rx="270" ry="46" fill="url(#fg)" style="pointer-events:none"/>
-  </svg>
-  <div class="sheet" id="sheet" hidden></div>
-  <div class="veil" id="veil"></div>
- </main>
+   </template></svg>
 
- <p class="msg" id="msg" role="status" aria-live="polite"></p>
- <div class="inv">
-  <span>소지품</span>
-  <button class="slot" id="slot" aria-pressed="false" disabled aria-label="빈 칸"></button>
-  <span class="itemname" id="itemName"></span>
- </div>
-</div>
-
-<script>
-(() => {
-const KEY = 'closed-sansa-v1';
-const fresh = () => ({entered:false, solved:false, lit:false, hint:0, sound:true});
-let S = fresh();
-try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e) {}
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
-const $ = id => document.getElementById(id);
-let selected = false;
-
-/* 소리 (Web Audio) */
-let ac, master;
-function audio(){
-  if (!S.sound) return null;
-  try {
-    if (!ac) {
-      ac = new (window.AudioContext || window.webkitAudioContext)();
-      master = ac.createGain(); master.connect(ac.destination);
-      const n = ac.createBuffer(1, ac.sampleRate*4, ac.sampleRate), d = n.getChannelData(0);
-      let v = 0; for (let i=0;i<d.length;i++){ v = (v + .02*(Math.random()*2-1))/1.02; d[i] = v; }
-      const src = ac.createBufferSource(); src.buffer = n; src.loop = true;
-      const f = ac.createBiquadFilter(); f.type='lowpass'; f.frequency.value = 500;
-      const g = ac.createGain(); g.gain.value = .35;
-      const lfo = ac.createOscillator(), depth = ac.createGain(); lfo.frequency.value=.09; depth.gain.value=.2;
-      lfo.connect(depth).connect(g.gain); lfo.start();
-      src.connect(f).connect(g).connect(master); src.start();
-    }
-    ac.resume(); return ac;
-  } catch(e) { return null; }
-}
-function tone(freqs, dur, vol){
-  const a = audio(); if (!a) return;
-  freqs.forEach((hz,i) => {
-    const o = a.createOscillator(), g = a.createGain(), t = a.currentTime;
-    o.frequency.value = hz; g.gain.setValueAtTime(vol/(i+1), t);
-    g.gain.exponentialRampToValueAtTime(.001, t+dur);
-    o.connect(g).connect(master); o.start(t); o.stop(t+dur);
-  });
-}
-const tap = () => tone([320,610], .15, .12);
-const chime = () => tone([220,441,663,1102], 3, .25);
-
-const lampIcon = lit => `<svg viewBox="0 0 44 44" aria-hidden="true"><path d="M16 9q6-8 12 0" fill="none" stroke="#c99a4b" stroke-width="2"/><rect x="12" y="10" width="20" height="4" fill="#8a3929"/><path d="M13 14h18l3 11-3 11H13l-3-11Z" fill="${lit?'#e8b45a':'#cfc6b0'}"/><path d="M22 14v22M16 14l-2 11 2 11M28 14l2 11-2 11" stroke="#8a3929" fill="none"/><rect x="14" y="36" width="16" height="4" fill="#8a3929"/></svg>`;
-
-const say = t => { $('msg').textContent = t; };
-const miss = () => { say('바람만 스쳐 갑니다.'); tap(); };
-
-function render(){
-  $('plaqueText').textContent = S.solved ? '一 柱 門' : '一 □ 門';
-  $('bigGlow').setAttribute('opacity', S.lit ? '.6' : '.25');
-  const slot = $('slot');
-  slot.disabled = !S.solved; slot.innerHTML = S.solved ? lampIcon(S.lit) : '';
-  const name = S.solved ? (S.lit ? '켜진 등불' : '꺼진 등불') : '';
-  slot.setAttribute('aria-label', name || '빈 칸'); slot.setAttribute('aria-pressed', selected);
-  $('itemName').textContent = name + (selected ? ' (선택됨)' : '');
-  $('soundBtn').textContent = S.sound ? '소리 켬' : '소리 끔';
-  $('soundBtn').setAttribute('aria-pressed', S.sound);
-}
-
-function closeSheet(){ $('sheet').hidden = true; $('sheet').innerHTML = ''; }
-function sheet(html){ const s = $('sheet'); s.innerHTML = html; s.hidden = false; }
-
-function openAnswer(){
-  sheet(`<p>현판의 가운데 글자가 지워져 있습니다. 한글 한 글자로 채우세요.</p>
-   <form id="form" class="row"><input id="answer" maxlength="1" autocomplete="off" aria-label="빈칸의 글자"><button class="primary">새기기</button><button type="button" id="close">닫기</button></form>
-   <p id="wrong" role="alert"></p>`);
-  $('close').onclick = closeSheet;
-  $('form').onsubmit = e => {
-    e.preventDefault();
-    const v = $('answer').value.trim();
-    if (v === '주' || v === '柱') {
-      S.solved = true; S.hint = 0; save(); closeSheet(); chime(); render();
-      say('"일주문(一柱門)". 현판 뒤에서 꺼진 등불이 떨어졌습니다. 소지품에 담았습니다.');
-    } else if (v) { $('wrong').textContent = '바람만 스쳐 갑니다.'; tap(); }
-  };
-  $('answer').focus();
-}
-
-function finish(){
-  const v = $('veil');
-  v.innerHTML = `<h2>첫 관문</h2><p>석등의 불이 등불로 옮겨붙었습니다.<br>안개 너머로 천왕문이 어렴풋이 보입니다.</p><p>둘째 관문은 아직 짓는 중입니다.</p>
-   <div class="row"><a class="hall" href="/hall.html">법당에 들기</a><button class="primary" id="stay">일주문 둘러보기</button></div>`;
-  v.hidden = false; v.classList.add('clear');
-  $('stay').onclick = () => { v.hidden = true; say('등불이 따뜻하게 타오릅니다.'); };
-}
-
-const actions = {
-  plaque(){
-    if (selected) return miss();
-    tap();
-    if (S.solved) return say('一柱門. 기둥이 한 줄로 선 문.');
-    say('낡은 현판입니다. "一 □ 門"'); openAnswer();
-  },
-  floor(){
-    if (selected) return miss();
-    closeSheet(); tap(); say('돌에 새긴 글: "한 줄로 선 기둥이 문이 된다"');
-  },
-  lantern(){
-    closeSheet();
-    if (selected && !S.lit) {
-      S.lit = true; selected = false; save(); chime(); render(); say('등불에 불이 붙었습니다.');
-      setTimeout(() => { if (S.lit) finish(); }, 1600); return;
-    }
-    if (selected) return miss();
-    tap(); say(S.lit ? '석등은 여전히 조용히 타고 있습니다.' : '석등 안에 작은 불씨가 살아 있습니다.');
-  }
-};
-for (const id in actions) {
-  $(id).addEventListener('click', actions[id]);
-  $(id).addEventListener('keydown', e => { if (e.key==='Enter'||e.key===' ') { e.preventDefault(); actions[id](); } });
-}
-
-$('slot').onclick = () => {
-  selected = !selected; closeSheet(); tap(); render();
-  say(selected ? (S.lit ? '켜진 등불을 들었습니다.' : '꺼진 등불을 들었습니다. 어디에 사용할까요?') : '등불을 내려놓았습니다.');
-};
-
-$('hintBtn').onclick = () => {
-  const list = !S.solved ? ['바닥을 살펴보세요.', '"한 줄로 선 기둥"이 이 문의 이름입니다. 빈칸은 기둥을 뜻합니다.', '정답은 "주"(柱)입니다.']
-    : !S.lit ? ['등불에는 불이 필요합니다.', '아래 소지품의 등불을 누른 뒤 불씨가 있는 곳을 눌러 보세요.', '등불을 선택하고 오른쪽 석등을 누르세요.'] : null;
-  if (!list) return say('이 관문은 모두 풀었습니다.');
-  S.hint = Math.min(S.hint+1, 3); save();
-  sheet(`<p>힌트 ${S.hint}/3</p><p>${list[S.hint-1]}</p><div class="row">${S.hint<3?'<button id="more">다음 힌트</button>':''}<button id="close">닫기</button></div>`);
-  $('close').onclick = closeSheet;
-  if ($('more')) $('more').onclick = $('hintBtn').onclick;
-};
-
-$('soundBtn').onclick = () => {
-  S.sound = !S.sound; save(); render();
-  if (S.sound) { audio(); tap(); } else if (ac) ac.suspend();
-};
-
-function intro(){
-  const v = $('veil');
-  v.innerHTML = `<h2>닫힌 산사</h2><p>안개 낀 밤, 산사에 홀로 갇혔습니다.<br>새벽이 오기 전에 마음의 문을 여세요.</p><p>물건을 눌러 살펴보고, 소지품은 선택한 뒤 사용합니다.</p><button class="primary" id="enter">산문에 들기</button>`;
-  v.hidden = false;
-  $('enter').onclick = () => { S.entered = true; save(); v.hidden = true; chime(); say('일주문 앞입니다. 주변을 살펴보세요.'); };
-}
-
-$('resetBtn').onclick = () => {
-  closeSheet();
-  sheet(`<p>처음부터 다시 시작할까요? 진행 상황이 지워집니다.</p><div class="row"><button class="primary" id="yes">다시 시작</button><button id="close">취소</button></div>`);
-  $('close').onclick = closeSheet;
-  $('yes').onclick = () => { const s = S.sound; S = fresh(); S.sound = s; selected = false; save(); closeSheet(); render(); say(''); intro(); };
-};
-
-render();
-if (S.entered) { $('veil').hidden = true; say('일주문 앞입니다.'); } else intro();
-document.addEventListener('pointerdown', () => audio(), {once:true});
-})();
-</script>
+<script src="/journey.js"></script>
 </body>
 </html>
