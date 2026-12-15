@@ -5,7 +5,7 @@ import { chase } from './chase.js';
 (() => {
 const KEY = 'closed-sansa-v2';
 const HALL_KEY = 'closed-sansa-hall';
-const fresh = () => ({ entered:false, stage:0, solved:false, lit:false, read:false, chased:false, placed:[], hint:0, sound:true });
+const fresh = () => ({ entered:false, stage:0, solved:false, lit:false, read:false, chased:false, chasedBamboo:false, chasedStairs:false, placed:[], hint:0, sound:true });
 let S = fresh();
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -197,10 +197,22 @@ function solve(message) {
   save(); chime(); closeSheet(); render(); say(message);
 }
 function go() {
-  if (S.stage >= DONE) { location.href = '/hall.html'; return; }
+  // 문이 열린 뒤 법당으로 들어서기 전: 마지막 추격 (돌계단)
+  if (S.stage >= DONE) {
+    if (!S.chasedStairs) {
+      closeSheet(); audio();
+      return chase({ variant: 'stairs', sound: k => CHASE_SOUNDS[k](), onWin: () => { S.chasedStairs = true; save(); go(); } });
+    }
+    location.href = '/hall.html'; return;
+  }
   if (S.stage === 2 && !S.chased) {
     closeSheet(); audio();
-    return chase({ sound: k => CHASE_SOUNDS[k](), onWin: () => { S.chased = true; go(); } });
+    return chase({ variant: 'forest', sound: k => CHASE_SOUNDS[k](), onWin: () => { S.chased = true; save(); go(); } });
+  }
+  // 석탑 마당을 떠나 법당 문으로 가는 길: 대숲 추격
+  if (S.stage === 3 && !S.chasedBamboo) {
+    closeSheet(); audio();
+    return chase({ variant: 'bamboo', sound: k => CHASE_SOUNDS[k](), onWin: () => { S.chasedBamboo = true; save(); go(); } });
   }
   S.stage++; S.solved = false; S.hint = 0; selected = null; seq = [];
   save(); closeSheet(); render(); say(SCENES[stageIndex()].enter); tap();
@@ -354,6 +366,8 @@ $('slots').addEventListener('click', e => {
   say(selected ? `${ITEMS[selected].name()}: 손에 들었습니다.` : '내려놓았습니다.');
 });
 $('next').onclick = go;
+// 상단의 '법당' 링크도 마지막 추격을 거쳐 들어간다.
+$('hallLink').addEventListener('click', e => { if (S.stage >= DONE && !S.chasedStairs) { e.preventDefault(); go(); } });
 
 const HINTS = [
   () => S.solved ? ['등불에는 불이 필요합니다.', '소지품의 등불을 누른 뒤 불씨가 있는 곳을 누르세요.', '등불을 선택하고 석등을 누르세요.']
