@@ -22,6 +22,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 #note{position:fixed;left:16px;right:16px;z-index:1;bottom:calc(80px + env(safe-area-inset-bottom));display:flex;justify-content:center;pointer-events:none}
 #note span{background:var(--hanji);color:var(--ink);border-radius:3px;padding:6px 14px;font-size:13px;text-align:center}
 #mist{position:fixed;inset:0;z-index:1;display:grid;place-items:center;pointer-events:none;background:radial-gradient(circle at 50% 45%,#3a4852,#10151b 75%);font-size:18px;letter-spacing:.15em;transition:opacity 2.2s ease,visibility 2.2s}
+#shade{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 45%,transparent 42%,rgba(0,0,0,.72) 100%)}
 #mist.clear{opacity:0;visibility:hidden}
 #riddleBtn{position:fixed;z-index:2;right:max(16px,env(safe-area-inset-right));top:calc(58px + env(safe-area-inset-top));flex:none;min-height:40px;padding:6px 12px;font-size:13px}
 #panel{position:fixed;z-index:3;left:16px;right:16px;top:calc(108px + env(safe-area-inset-top));max-width:440px;margin:0 auto;background:var(--night);border:1px solid var(--teal);border-radius:3px;padding:14px;text-align:center;font-size:14px;line-height:1.8}
@@ -35,6 +36,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 </head>
 <body>
 <canvas id="view" aria-label="3D 법당"></canvas>
+<div id="shade" aria-hidden="true"></div>
 <div id="mist">법당 문을 여는 중</div>
 <div class="bar top">
   <a class="chip" href="/">← 산문</a>

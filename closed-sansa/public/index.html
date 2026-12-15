@@ -19,7 +19,7 @@ button,input{font:inherit;color:inherit}
 button{background:var(--night);border:1px solid #3a4956;border-radius:3px;padding:6px 10px;cursor:pointer;min-height:40px}
 header button{font-size:.8rem}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-.stage{position:relative;flex:1;min-height:0;overflow:hidden;background:linear-gradient(#0e1319,#27343f 70%,#1a2229);border:1px solid #2c3945}
+.stage{position:relative;flex:1;min-height:0;overflow:hidden;background:linear-gradient(#050709,#1b252b 70%,#0d1215);border:1px solid #2c3945}
 .stage svg{position:absolute;inset:0;width:100%;height:100%}
 .hot{cursor:pointer;outline:none}
 .hot .ring{fill:transparent;stroke:transparent;stroke-width:2;stroke-dasharray:4 4}
@@ -54,6 +54,23 @@ header h1 small{font-size:.75rem;color:var(--mist);font-weight:400}
 .door{transition:transform 2.5s ease}
 .scene-in{animation:lift 1.6s ease-out}
 .label{font-size:13px;fill:#e9e1cd;font-family:'Noto Serif KR',serif}
+#dark{position:absolute;inset:0;pointer-events:none;--x:50%;--y:58%;background:radial-gradient(circle 250px at var(--x) var(--y),rgba(255,180,90,0) 0,rgba(3,5,8,.22) 45%,rgba(3,5,8,.76) 100%);animation:gutter 5s linear infinite}
+#dark.lamp{background:radial-gradient(circle 320px at var(--x) var(--y),rgba(255,160,60,.09) 0,rgba(3,5,8,.14) 50%,rgba(3,5,8,.72) 100%)}
+@keyframes gutter{0%,100%,44%,48%,71%{opacity:1}45%{opacity:.86}46%{opacity:1}72%{opacity:.9}74%{opacity:1}}
+#wisps{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#wisps i{position:absolute;width:7px;height:7px;border-radius:50%;background:#bfe9df;box-shadow:0 0 12px 6px rgba(90,190,170,.45);opacity:0;animation:wisp 13s ease-in-out infinite}
+#wisps i:nth-child(1){left:14%;top:52%}
+#wisps i:nth-child(2){left:82%;top:40%;animation-delay:4s;animation-duration:17s}
+#wisps i:nth-child(3){left:66%;top:74%;animation-delay:9s}
+@keyframes wisp{0%,100%{opacity:0;transform:translate(0,0)}30%{opacity:.8}55%{opacity:.25;transform:translate(22px,-46px)}75%{opacity:.6}}
+#chase{position:fixed;inset:0;z-index:20;background:#030405;touch-action:none;user-select:none;-webkit-user-select:none}
+#chase canvas{width:100%;height:100%;display:block}
+#chase .card{position:absolute;left:16px;right:16px;top:22%;max-width:420px;margin:0 auto;background:rgba(16,21,27,.95);border:1px solid var(--red);padding:18px;text-align:center;word-break:keep-all}
+#chase .card h2{margin:0 0 8px;font-size:1.3rem}
+#chase .card p{margin:0 0 14px}
+#chase .card button{margin:4px;background:var(--red);border-color:#c8624b;padding-inline:20px}
+#chase .pad{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom));display:flex;gap:10px;padding:0 16px;max-width:520px;margin:0 auto}
+#chase .pad button{flex:1;min-height:68px;font-size:1.2rem;background:rgba(27,37,48,.85);touch-action:none}
 .clear{animation:lift 2.4s ease-out}
 @keyframes lift{from{filter:blur(8px);opacity:.3}to{filter:blur(0);opacity:1}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -78,17 +95,20 @@ body{margin:0}[hidden]{display:none!important}
     <radialGradient id="glow"><stop offset="0" stop-color="#e8b45a" stop-opacity=".8"/><stop offset="1" stop-color="#e8b45a" stop-opacity="0"/></radialGradient>
     <radialGradient id="fg"><stop offset="0" stop-color="#c3ced2" stop-opacity=".28"/><stop offset="1" stop-color="#c3ced2" stop-opacity="0"/></radialGradient>
    </defs>
-   <circle cx="292" cy="54" r="24" fill="#e9e1cd" opacity=".85"/>
+   <circle cx="292" cy="54" r="42" fill="#7a2418" opacity=".22"/><circle cx="292" cy="54" r="24" fill="#c9836a"/><g fill="#8d4a3c" opacity=".55"><circle cx="284" cy="48" r="6"/><circle cx="300" cy="62" r="4"/><circle cx="297" cy="43" r="3"/></g>
    <path d="M-40 250 L40 140 L90 190 L150 100 L230 200 L290 150 L400 260 V440 H-40Z" fill="#34434f" opacity=".6"/>
    <path d="M-40 300 L60 210 L120 260 L220 190 L300 270 L400 220 V440 H-40Z" fill="#222e38"/>
    <ellipse class="fog" cx="150" cy="245" rx="260" ry="42" fill="url(#fg)"/>
-   <path d="M-40 345 H400 V440 H-40Z" fill="#161d23"/>
+   <path d="M-40 345 H400 V440 H-40Z" fill="#0b0f13"/>
    <path d="M150 345 L210 345 L270 440 L90 440Z" fill="#2b343b"/>
 
+   <g stroke="#07090b" fill="none" stroke-linecap="round"><path stroke-width="9" d="M-8 330C18 250 4 180 24 96"/><path stroke-width="4" d="M16 160C40 130 52 128 74 92M22 110C8 84 14 60 2 30M12 214C36 196 44 178 70 176M50 120l24-6M22 120l26-40"/><path stroke-width="7" d="M370 320C344 240 356 170 340 112"/><path stroke-width="3" d="M346 170c-24-18-22-34-46-48M342 130c18-20 10-38 24-60M352 230c-18-8-24-22-42-24"/></g>
    <g id="scene"></g>
    <ellipse class="fog b" cx="210" cy="362" rx="270" ry="46" fill="url(#fg)" style="pointer-events:none"/>
   </svg>
   <button class="primary next" id="next" hidden></button>
+  <div id="wisps" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div id="dark" aria-hidden="true"></div>
   <div class="sheet" id="sheet" hidden></div>
   <div class="veil" id="veil"></div>
  </main>
@@ -135,6 +155,6 @@ body{margin:0}[hidden]{display:none!important}
    </g>
    </template></svg>
 
-<script src="/journey.js"></script>
+<script type="module" src="/journey.js"></script>
 </body>
 </html>

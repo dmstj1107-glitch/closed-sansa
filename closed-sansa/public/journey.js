@@ -1,8 +1,11 @@
 // 산문 밖에서 법당 문 앞까지: 다섯 관문
+import { texture, eerie } from './mood.js';
+import { chase } from './chase.js';
+
 (() => {
 const KEY = 'closed-sansa-v2';
 const HALL_KEY = 'closed-sansa-hall';
-const fresh = () => ({ entered:false, stage:0, solved:false, lit:false, read:false, placed:[], hint:0, sound:true });
+const fresh = () => ({ entered:false, stage:0, solved:false, lit:false, read:false, chased:false, placed:[], hint:0, sound:true });
 let S = fresh();
 try { S = Object.assign(S, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -25,6 +28,7 @@ function audio() {
       const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500;
       const g = ac.createGain(); g.gain.value = .35;
       src.connect(f).connect(g).connect(master); src.start();
+      eerie(ac, master, () => S.sound);
     }
     ac.resume(); return ac;
   } catch (e) { return null; }
@@ -85,18 +89,19 @@ const guard = (key, x, y) => {
     <path d="M-28 42Q-26-14 0-18Q26-14 28 42Z" fill="${color}"/>
     <circle cy="-30" r="11" fill="#d9ac84"/><path d="M-12-38 0-52 12-38Z" fill="#c99a4b"/>
     <path d="M-5-30h3M3-30h3M-3-24h6" stroke="#3a241a" stroke-width="1.5"/>
-    <g transform="translate(0 14)">${item}</g>${text(0, 60, name)}</g>`, [x - 40, y - 66, 80, 136]);
+    <g transform="translate(0 14)">${item}</g></g>`, [x - 40, y - 66, 80, 136]);
 };
 
+let seats = ['sword', 'pagoda', 'lute', 'dragon']; // 천왕이 선 자리
 const SCENES = [
-  { name: '일주문', enter: '일주문 앞입니다. 주변을 살펴보세요.', draw: () => $('t-ilju').innerHTML },
-  { name: '천왕문', enter: '천왕문 안은 캄캄합니다. 벽에 무언가 있는 듯합니다.', draw: () => `
+  { name: '일주문', enter: '일주문 앞입니다. 뒤에서 낙엽 밟는 소리가 들린 것 같습니다.', draw: () => $('t-ilju').innerHTML },
+  { name: '천왕문', enter: '천왕문 안은 캄캄합니다. 네 쌍의 눈이 내려다봅니다.', draw: () => `
     <rect x="14" y="70" width="332" height="300" fill="#241a18"/>${roof(34, 176)}
     <rect x="14" y="88" width="332" height="12" fill="#2f685e"/>
     ${hot('wall', '벽', `<rect x="40" y="108" width="280" height="86" fill="#0d1114" stroke="#5a4230" stroke-width="3"/>
-      <g visibility="${S.read ? 'visible' : 'hidden'}">${text(180, 134, '해 뜨는 곳의 비파, 따뜻한 곳의 검,', 14, '#e8b45a')}${text(180, 156, '해 지는 곳의 용, 차가운 곳의 탑.', 14, '#e8b45a')}${text(180, 180, '해의 길을 따르라.', 14, '#e8b45a')}</g>`, [36, 104, 288, 94])}
-    ${guard('sword', 60, 272)}${guard('pagoda', 140, 272)}${guard('lute', 220, 272)}${guard('dragon', 300, 272)}` },
-  { name: '범종각', enter: '범종각입니다. 네 가지 소리가 잠들어 있습니다.', draw: () => `
+      <g visibility="${S.read ? 'visible' : 'hidden'}">${text(180, 128, '아침의 이는 줄을 고르고, 한낮의 이는 날을 세우며,', 12, '#e8b45a')}${text(180, 147, '저녁의 이는 비늘을 쥐고,', 12, '#e8b45a')}${text(180, 166, '해가 닿지 않는 곳의 이는 층을 받든다.', 12, '#e8b45a')}${text(180, 186, '해를 거슬러 걸어라.', 14, '#d4553a')}</g>`, [36, 104, 288, 94])}
+    ${seats.map((k, i) => guard(k, 60 + i * 80, 272)).join('')}` },
+  { name: '범종각', enter: '범종각입니다. 아무도 치지 않은 종이 아직 울리고 있습니다.', draw: () => `
     ${roof(40, 172)}<rect x="24" y="88" width="312" height="16" fill="#8a3929"/>
     <path d="M32 104h14v250H32ZM314 104h14v250h-14Z" fill="#6e2f24"/><path d="M20 352h320v16H20Z" fill="#59656c"/>
     ${hot('bell', '범종', '<path d="M180 104v18" stroke="#79868c" stroke-width="6"/><path d="M146 230Q146 122 180 122T214 230Z" fill="#5f7d70"/><path d="M149 208h62M148 218h64M156 150h48" stroke="#c99a4b" stroke-width="3"/>' + text(180, 248, '범종'), [140, 116, 80, 138])}
@@ -104,14 +109,14 @@ const SCENES = [
     ${hot('fish', '목어', '<path d="M242 150v32M308 150v30" stroke="#b98a55" stroke-width="2"/><path d="M230 196Q262 166 308 188L330 172v48l-22-14Q266 228 230 196Z" fill="#3f8a7c"/><circle cx="248" cy="190" r="5" fill="#e9e1cd"/><circle cx="248" cy="190" r="2" fill="#10151b"/><path d="M270 190q10 8 0 18M288 188q10 9 0 20" stroke="#c99a4b" fill="none" stroke-width="2"/>' + text(280, 244, '목어'), [224, 164, 112, 86])}
     ${hot('cloud', '운판', '<path d="M260 262v16M288 262v16" stroke="#b98a55" stroke-width="2"/><path d="M234 312q-6-22 18-20 4-20 22-12 20-10 24 12 22 0 16 22 4 20-22 18-16 12-32 0-28 4-26-20Z" fill="#8a7b5a" stroke="#c99a4b" stroke-width="2"/>' + text(274, 350, '운판'), [222, 270, 104, 86])}
     ${hot('note', '쪽지', '<path d="M140 378h80l-4 34h-80Z" fill="#e9e1cd"/><path d="M148 388h62M147 396h60M146 404h44" stroke="#5a4230" stroke-width="2"/>', [130, 374, 96, 42])}` },
-  { name: '석탑 마당', enter: '달빛 아래 석탑이 서 있습니다.', draw: () => `
+  { name: '석탑 마당', enter: '붉은 달 아래 석탑이 서 있습니다. 그림자가 하나 더 있는 것 같습니다.', draw: () => `
     <ellipse cx="180" cy="300" rx="140" ry="70" fill="none" stroke="#8fa0a8" stroke-opacity=".3" stroke-dasharray="3 9"/>
     <g fill="#8d9a9f"><path d="M118 328h124v28H118ZM132 308h96v20h-96Z"/><path d="M148 262h64v46h-64ZM156 206h48v40h-48ZM163 158h34v32h-34Z"/></g>
     <g fill="#6d7a80"><path d="M122 262h116l-22-18h-72ZM134 206h92l-18-16h-56ZM144 158h72l-16-15h-40ZM174 120h12v23h-12Z"/><circle cx="180" cy="114" r="8"/></g>
     ${hot('stele', '비석', '<path d="M22 366v-54q22-18 44 0v54Z" fill="#59656c"/><path d="M34 320h20M34 332h20M34 344h20" stroke="#1a2025" stroke-width="3"/><path d="M16 366h56v10H16Z" fill="#46535a"/>', [12, 298, 64, 82])}
     <circle id="walker" r="10" fill="none" stroke="#b98a55" stroke-width="5" stroke-dasharray="3 2" visibility="hidden"/>
     <g id="turns">${text(180, 410, '', 15, '#e8b45a')}</g>` },
-  { name: '법당 문', enter: '법당 문 앞입니다. 문은 굳게 닫혀 있습니다.', draw: () => {
+  { name: '법당 문', enter: '법당 문 앞입니다. 안에서 희미한 목탁 소리가 났다가 멎습니다.', draw: () => {
     const open = S.stage >= DONE;
     return `${roof(44, 174)}<rect x="30" y="92" width="300" height="270" fill="#4a2620"/><rect x="30" y="92" width="300" height="18" fill="#2f685e"/>
     ${hot('door', '법당 문', `<rect x="100" y="140" width="160" height="220" fill="${open ? '#e8b45a' : '#120e0c'}"/>
@@ -125,9 +130,46 @@ const SCENES = [
 ];
 const stageIndex = () => Math.min(S.stage, SCENES.length - 1);
 
+/* ---------- 낡은 질감: 단색으로 칠한 곳을 나무·돌·기와로 바꾼다 ---------- */
+const SKINS = [
+  ['wood', '#43201a', ['#6e2f24', '#8a3929', '#7a3428', '#4a2620', '#241a18']],
+  ['wood', '#1f3f39', ['#2f685e']],
+  ['stone', '#55605f', ['#59656c', '#8d9a9f', '#6d7a80', '#79868c', '#46535a', '#4b575e']],
+  ['stone', '#3d5249', ['#5f7d70']],
+  ['tile', '#0b0e12', ['#0c1014']],
+];
+const skinOf = new Map();
+SKINS.forEach(([kind, base, colors], i) => {
+  const pattern = document.createElementNS('http://www.w3.org/2000/svg', 'pattern');
+  pattern.setAttribute('id', 'skin' + i);
+  pattern.setAttribute('patternUnits', 'userSpaceOnUse');
+  pattern.setAttribute('width', 128); pattern.setAttribute('height', 128);
+  pattern.innerHTML = `<image href="${texture(kind, base).toDataURL()}" width="128" height="128"/>`;
+  $('svg').querySelector('defs').appendChild(pattern);
+  for (const c of colors) skinOf.set(c, `url(#skin${i})`);
+});
+function weather() {
+  for (const el of $('scene').querySelectorAll('[fill]')) {
+    const skin = skinOf.get(el.getAttribute('fill'));
+    if (skin) el.setAttribute('fill', skin);
+  }
+}
+
+/* ---------- 어둠: 손끝이 닿는 곳만 흐릿하게 밝다 ---------- */
+const dark = $('dark');
+const look = e => {
+  const r = $('stage').getBoundingClientRect();
+  dark.style.setProperty('--x', `${e.clientX - r.left}px`);
+  dark.style.setProperty('--y', `${e.clientY - r.top}px`);
+};
+$('stage').addEventListener('pointerdown', look);
+$('stage').addEventListener('pointermove', look);
+
 function render() {
   const i = stageIndex(), scene = SCENES[i];
   $('scene').innerHTML = scene.draw();
+  weather();
+  dark.classList.toggle('lamp', S.lit);
   $('place').textContent = scene.name;
   $('step').textContent = `${i + 1}/5`;
   $('stage').classList.toggle('circle', i === 3);
@@ -156,6 +198,10 @@ function solve(message) {
 }
 function go() {
   if (S.stage >= DONE) { location.href = '/hall.html'; return; }
+  if (S.stage === 2 && !S.chased) {
+    closeSheet(); audio();
+    return chase({ sound: k => CHASE_SOUNDS[k](), onWin: () => { S.chased = true; go(); } });
+  }
   S.stage++; S.solved = false; S.hint = 0; selected = null; seq = [];
   save(); closeSheet(); render(); say(SCENES[stageIndex()].enter); tap();
   $('scene').classList.remove('scene-in'); $('scene').getBoundingClientRect(); $('scene').classList.add('scene-in');
@@ -168,6 +214,13 @@ function sequence(key, answer, onDone, progress) {
 }
 
 /* ---------- 관문별 동작 ---------- */
+const CHASE_SOUNDS = {
+  step: () => tone([300, 450], .12, .12, 'triangle'),
+  heart: () => { tone([62, 90], .14, .6); setTimeout(() => tone([55, 80], .12, .4), 160); },
+  hit: () => tone([90, 137, 61], .5, .5, 'sawtooth'),
+  caught: () => tone([73, 77, 110], 2.5, .35, 'sawtooth'),
+  safe: () => chime(),
+};
 function openAnswer() {
   sheet(`<p>현판의 가운데 글자가 지워져 있습니다. 한글 한 글자로 채우세요.</p>
    <form id="form" class="row"><input id="answer" maxlength="1" autocomplete="off" aria-label="빈칸의 글자"><button class="primary">새기기</button><button type="button" id="close">닫기</button></form>
@@ -185,9 +238,14 @@ const guardPress = key => () => {
   if (selected) return miss();
   if (S.solved) return say('천왕이 조용히 길을 내어 줍니다.');
   pulse('g-' + key); tap();
-  sequence(key, ['lute', 'sword', 'dragon', 'pagoda'],
+  sequence(key, ['pagoda', 'dragon', 'sword', 'lute'],
     () => solve('사방의 천왕이 길을 엽니다. 발치에서 나무 북채를 얻었습니다.'),
     n => `${GUARDS[key][0]}. (${n}/4)`);
+  if (!seq.length && !S.solved) { // 틀리면 천왕들이 자리를 바꾼다
+    const before = seats.join();
+    while (seats.join() === before) seats = [...seats].sort(() => Math.random() - .5);
+    setTimeout(() => { render(); say('눈을 깜박인 사이, 천왕들의 자리가 바뀌었습니다.'); }, 350);
+  }
 };
 const SOUNDS = {
   drum: () => tone([95, 150], .7, .5, 'triangle'),
@@ -200,9 +258,9 @@ const strike = key => () => {
   if (selected !== 'mallet') return say('맨손으로는 울리지 않습니다. 소지품에서 북채를 드세요.');
   pulse(key); SOUNDS[key]();
   if (S.solved) return say(WORDS[key]);
-  sequence(key, ['drum', 'fish', 'cloud', 'bell'],
+  sequence(key, ['drum', 'fish', 'fish', 'cloud', 'cloud', 'cloud', 'bell', 'bell', 'bell', 'bell'],
     () => solve('네 소리가 산을 깨웁니다. 종 아래에서 염주를 얻었습니다.'),
-    n => `${WORDS[key]} (${n}/4)`);
+    () => WORDS[key]); // 몇 번 남았는지는 알려 주지 않는다
 };
 
 const actions = {
@@ -212,7 +270,7 @@ const actions = {
     if (S.solved) return say('一柱門. 기둥이 한 줄로 선 문.');
     say('낡은 현판입니다. "一 □ 門"'); openAnswer();
   },
-  floor() { if (selected) return miss(); closeSheet(); tap(); say('돌에 새긴 글: "한 줄로 선 기둥이 문이 된다"'); },
+  floor() { if (selected) return miss(); closeSheet(); tap(); say('닳은 돌의 글: "벽도 문짝도 없이, 지붕을 이고 한 줄로 선 것. 그 이름의 가운데를 채우라."'); },
   lantern() {
     closeSheet();
     if (selected === 'lamp' && !S.lit) { S.lit = true; selected = null; save(); chime(); render(); return say('등불에 불이 붙었습니다. 이제 안쪽으로 갈 수 있습니다.'); }
@@ -225,12 +283,16 @@ const actions = {
   },
   'g-sword': guardPress('sword'), 'g-pagoda': guardPress('pagoda'), 'g-lute': guardPress('lute'), 'g-dragon': guardPress('dragon'),
   drum: strike('drum'), fish: strike('fish'), cloud: strike('cloud'), bell: strike('bell'),
-  note() { tap(); sheet('<p>"땅의 짐승을 먼저, 다음은 물의 생명, 그다음 하늘의 새, 끝으로 지옥의 중생까지 깨워라."</p><p>법고는 가죽을 씌운 북, 목어는 나무 물고기, 운판은 구름 모양 쇠판, 범종은 큰 종입니다.</p><div class="row"><button id="close">닫기</button></div>'); $('close').onclick = closeSheet; },
-  stele() { tap(); say('비문: "오른 어깨를 탑에 두고 세 번 돌아라."'); },
-  couplet() { tap(); say('주련: "빈손이어야 들어온다"'); },
+  note() { tap(); sheet('<p>"가죽을 벗어 준 이들을 먼저, 비늘 가진 이를 다음에,<br>날개 가진 이를 그다음에, 어둠에 갇힌 이를 끝으로 깨워라.<br>뒤에 깨우는 이일수록 잠이 깊으니, 한 번씩 더 불러라."</p><div class="row"><button id="close">닫기</button></div>'); $('close').onclick = closeSheet; },
+  stele() { tap(); say('비문: "오른 어깨를 탑에 두고 층마다 한 바퀴. 돌아갈 때를 잊은 자는 한 번 거슬러라."'); },
+  couplet() { tap(); say('주련: "빈손이어야 들어온다." 그 아래 작은 글씨: "늦게 쥔 것부터 놓아라."'); },
   door() {
     if (S.stage >= DONE) return go();
     if (!selected) { tap(); return say(S.placed.length ? '아직 손에 남은 것이 있습니다.' : '자물쇠도 열쇠 구멍도 없습니다.'); }
+    if (selected !== ['beads', 'mallet', 'lamp'][S.placed.length]) {
+      S.placed = []; selected = null; save(); render(); tone([73, 110], 1.2, .3, 'sawtooth');
+      return say('문이 거칠게 덜컹거리고, 내려놓은 것들이 손으로 돌아옵니다.');
+    }
     const name = ITEMS[selected].name();
     S.placed.push(selected); selected = null; tap();
     if (S.placed.length === 3) { S.stage = DONE; S.hint = 0; save(); chime(); render(); return say('빈손이 되자 문이 스스로 열립니다.'); }
@@ -247,22 +309,23 @@ $('svg').addEventListener('keydown', e => {
 });
 
 /* ---------- 탑돌이: 손가락으로 탑 둘레를 시계 방향으로 ---------- */
-let turned = 0, last = null;
+let turned = 0, last = null, back = false; // back: 세 바퀴 뒤 거꾸로 도는 중
 function point(e) {
   const p = new DOMPoint(e.clientX, e.clientY).matrixTransform($('svg').getScreenCTM().inverse());
   return { a: Math.atan2((p.y - 270) * 2, p.x - 180), r: Math.hypot(p.x - 180, p.y - 270) };
 }
 const circling = () => stageIndex() === 3 && !S.solved;
 function turn(delta) {
-  turned = Math.max(0, turned + delta);
-  const a = turned - Math.PI / 2, w = $('walker');
+  turned = Math.max(0, turned + (back ? -delta : delta));
+  const a = (back ? -turned : turned) - Math.PI / 2, w = $('walker');
   w.setAttribute('visibility', 'visible');
   w.setAttribute('cx', 180 + 140 * Math.cos(a)); w.setAttribute('cy', 300 + 70 * Math.sin(a));
   const laps = Math.floor(turned / (Math.PI * 2) + .001);
   if (laps > +w.dataset.laps || (!w.dataset.laps && laps)) { tone([440, 660], 1, .2); }
   w.dataset.laps = laps;
-  $('turns').firstElementChild.textContent = `${laps}바퀴`;
-  if (laps >= 3) { turned = 0; last = null; solve('세 바퀴를 돌자 법당으로 가는 길이 드러납니다.'); }
+  $('turns').firstElementChild.textContent = back ? '' : `${laps}바퀴`;
+  if (!back && laps >= 3) { back = true; turned = 0; w.dataset.laps = 0; say('탑이 낮게 웁니다. 그러나 길은 아직 보이지 않습니다.'); }
+  else if (back && laps >= 1) { back = false; turned = 0; last = null; solve('어긋난 걸음이 제자리를 찾자 법당으로 가는 길이 드러납니다.'); }
 }
 $('svg').addEventListener('pointerdown', e => {
   if (!circling() || e.target.closest('.hot')) return;
@@ -278,7 +341,10 @@ $('svg').addEventListener('pointermove', e => {
   if (r > 30 && Math.abs(d) < 1.5) turn(d);
 });
 for (const type of ['pointerup', 'pointercancel']) $('svg').addEventListener(type, () => { last = null; });
-addEventListener('keydown', e => { if (e.key === 'ArrowRight' && circling() && selected === 'beads') turn(Math.PI / 6); });
+addEventListener('keydown', e => {
+  const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if (d && circling() && selected === 'beads') turn(d * Math.PI / 6);
+});
 
 /* ---------- 도구 ---------- */
 $('slots').addEventListener('click', e => {
@@ -291,11 +357,11 @@ $('next').onclick = go;
 
 const HINTS = [
   () => S.solved ? ['등불에는 불이 필요합니다.', '소지품의 등불을 누른 뒤 불씨가 있는 곳을 누르세요.', '등불을 선택하고 석등을 누르세요.']
-    : ['바닥을 살펴보세요.', '빈칸은 기둥을 뜻합니다.', '정답은 "주"(柱)입니다.'],
-  () => ['벽이 어둡습니다. 가진 것을 써 보세요.', '해는 동 → 남 → 서 → 북으로 갑니다. 따뜻한 곳은 남쪽입니다.', '비파 → 검 → 용 → 탑 순서로 누르세요.'],
-  () => ['북채를 손에 들고 쪽지를 읽으세요.', '짐승은 가죽, 물의 생명은 물고기, 새는 구름을 떠올리세요.', '법고 → 목어 → 운판 → 범종 순서입니다.'],
-  () => ['비석을 읽어 보세요.', '염주를 들고 탑 둘레를 손가락으로 그리세요.', '염주를 선택하고 시계 방향으로 세 바퀴 문지르세요.'],
-  () => ['기둥의 글을 읽어 보세요.', '빈손이 되려면 가진 것을 어떻게 해야 할까요.', '소지품을 하나씩 선택하고 문을 눌러 모두 내려놓으세요.'],
+    : ['지금 서 있는 문의 생김새를 보세요.', '기둥이 한 줄로 선 문의 이름입니다. 가운데 글자는 기둥을 뜻합니다.', '정답은 "주"(柱)입니다.'],
+  () => ['벽이 어둡습니다. 가진 것을 써 보세요.', '줄은 비파, 날은 검, 비늘은 용, 층은 탑. 해는 동 → 남 → 서로 움직입니다.', '탑 → 용 → 검 → 비파 순서로 누르세요.'],
+  () => ['북채를 손에 들고 쪽지를 읽으세요.', '법고, 목어, 운판, 범종 순서입니다. 첫째는 한 번, 다음부터 하나씩 늘어납니다.', '법고 1번 → 목어 2번 → 운판 3번 → 범종 4번'],
+  () => ['비석을 읽고 탑의 층을 세어 보세요.', '염주를 들고 시계 방향으로 층수만큼, 그다음 반대로 돕니다.', '시계 방향 3바퀴 → 반시계 방향 1바퀴'],
+  () => ['양쪽 기둥의 글을 끝까지 읽으세요.', '마지막에 얻은 소지품부터 문 앞에 내려놓습니다.', '염주 → 북채 → 등불 순서로 선택하고 문을 누르세요.'],
 ];
 $('hintBtn').onclick = () => {
   const i = stageIndex();
@@ -311,7 +377,7 @@ $('soundBtn').onclick = () => {
 };
 function intro() {
   const v = $('veil');
-  v.innerHTML = '<h2>닫힌 산사</h2><p>안개 낀 밤, 산사에 홀로 갇혔습니다.<br>다섯 관문을 지나 법당에 드세요.</p><p>물건을 눌러 살펴보고, 소지품은 선택한 뒤 사용합니다.</p><button class="primary" id="enter">산문에 들기</button>';
+  v.innerHTML = '<h2>닫힌 산사</h2><p>스님이 떠난 지 오래된 산사.<br>밤안개에 내려가는 길이 사라졌습니다.<br>다섯 관문을 지나 법당에 드세요.</p><p>물건을 눌러 살펴보고, 소지품은 선택한 뒤 사용합니다.</p><button class="primary" id="enter">산문에 들기</button>';
   v.hidden = false;
   $('enter').onclick = () => { S.entered = true; save(); v.hidden = true; chime(); say(SCENES[0].enter); };
 }
@@ -320,6 +386,7 @@ $('resetBtn').onclick = () => {
   $('close').onclick = closeSheet;
   $('yes').onclick = () => {
     const sound = S.sound; S = fresh(); S.sound = sound; selected = null; seq = []; turned = 0;
+    back = false; seats = ['sword', 'pagoda', 'lute', 'dragon'];
     try { localStorage.removeItem(HALL_KEY); } catch (e) {}
     save(); closeSheet(); render(); say(''); intro();
   };

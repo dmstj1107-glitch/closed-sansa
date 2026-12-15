@@ -1,4 +1,5 @@
 import * as THREE from '/vendor/three.module.js';
+import { texture, eerie } from './mood.js';
 
 // 산문의 다섯 관문을 지나야 법당에 들 수 있다. 시험할 때는 /hall.html?preview
 try {
@@ -17,24 +18,50 @@ try {
   throw e;
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0e1319);
-scene.fog = new THREE.Fog(0x1b2530, 14, 44); // 먼 곳은 밤안개에 잠긴다
+scene.background = new THREE.Color(0x05070a);
+scene.fog = new THREE.Fog(0x0b1014, 9, 36); // 먼 곳은 어둠에 잠긴다
 const camera = new THREE.PerspectiveCamera(62, 1, 0.1, 200);
 
-scene.add(new THREE.HemisphereLight(0xaab8cc, 0x2a1c14, 1.25));
-const sun = new THREE.DirectionalLight(0x9fb4d0, 0.7);
+const air = new THREE.HemisphereLight(0x7f93b0, 0x1a100a, 0.75);
+scene.add(air);
+const sun = new THREE.DirectionalLight(0x6f8fc0, 0.55);
 sun.position.set(6, 12, 8);
 scene.add(sun);
-const candle = new THREE.PointLight(0xffd0a0, 24, 24);
-candle.position.set(0, 4, -9);
+const candle = new THREE.PointLight(0xffa860, 16, 22);
+candle.position.set(0, 3.4, -9.2);
 scene.add(candle);
+const flames = [-3, 3].map(x => {
+  const light = new THREE.PointLight(0xff8a30, 9, 12);
+  light.position.set(x, 3.1, -10.9);
+  scene.add(light);
+  return light;
+});
+// 아래에서 비춘 불빛이 불상의 커다란 그림자를 뒷벽에 드리운다.
+const under = new THREE.SpotLight(0xff9a48, 130, 26, 0.62, 0.6);
+under.position.set(1.6, 0.6, -6.6);
+under.target.position.set(0, 4.2, -13);
+under.castShadow = true;
+under.shadow.mapSize.set(1024, 1024);
+under.shadow.bias = -0.002;
+scene.add(under, under.target);
 
 const mat = (color, extra) => new THREE.MeshLambertMaterial({ color, ...extra });
+function skin(kind, base, rx = 1, ry = 1) {
+  const map = new THREE.CanvasTexture(texture(kind, base, 512));
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(rx, ry);
+  map.anisotropy = 4;
+  return new THREE.MeshStandardMaterial({ map, bumpMap: map, bumpScale: 2, roughness: 0.92 });
+}
 const M = {
-  floor: mat(0x5a4230), plank: mat(0x35271d), wall: mat(0x6b6456), red: mat(0x8a3929), teal: mat(0x2f685e),
-  gold: mat(0xc99a4b, { emissive: 0x2a1c04 }), dark: mat(0x2a211c), cushion: mat(0x6e2f24), mine: mat(0xe8b45a, { emissive: 0x4a3208 }),
+  floor: skin('wood', '#4a3424', 5, 6), plank: mat(0x120d09), wall: skin('plaster', '#6d6654', 3, 1), red: skin('wood', '#6e2a20'), teal: skin('wood', '#24504a', 4, 1),
+  gold: new THREE.MeshStandardMaterial({ color: 0xb08640, metalness: 0.65, roughness: 0.45, emissive: 0x171002 }), dark: mat(0x2a211c), cushion: mat(0x6e2f24), mine: mat(0xe8b45a, { emissive: 0x4a3208 }),
   robe: mat(0x8d8f8a), skin: mat(0xd9ac84), flame: new THREE.MeshBasicMaterial({ color: 0xffd27a }),
 };
 const G = {
@@ -57,10 +84,12 @@ function wall(w, h, x, y, z, ry, material = M.wall) {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
   m.position.set(x, y, z);
   m.rotation.y = ry;
+  m.receiveShadow = true;
   scene.add(m);
 }
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(24, 28), M.floor);
 floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
 floor.position.z = -1;
 scene.add(floor);
 for (let x = -11; x <= 11; x += 1.1) add(scene, G.box, M.plank, [0.04, 0.01, 28], [x, 0.005, -1]);
@@ -99,6 +128,8 @@ for (const x of [-3, 3]) {
   add(scene, G.ball, M.flame, [0.1, 0.2, 0.1], [x, 2.85, -11.3]);
 }
 
+for (const part of buddha.children) part.castShadow = true;
+
 /* ---------- 산사의 밤: 연등, 창밖의 달, 낮게 깔린 안개 ---------- */
 const flat = color => new THREE.MeshBasicMaterial({ color, fog: false });
 const lanternColors = [flat(0xc8563c), flat(0x3f8a7c), flat(0xe8b45a)];
@@ -132,7 +163,7 @@ fade.addColorStop(0, 'rgba(195,206,210,.55)');
 fade.addColorStop(1, 'rgba(195,206,210,0)');
 pg.fillStyle = fade;
 pg.fillRect(0, 0, 128, 128);
-const mistMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(puff), transparent: true, opacity: 0.3, depthWrite: false });
+const mistMat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(puff), transparent: true, opacity: 0.22, depthWrite: false });
 const mists = [[-9, -9], [9, -7], [-10, 3], [10, 6], [-4, -13], [5, 11]].map(([x, z]) => {
   const s = new THREE.Sprite(mistMat);
   s.scale.set(11, 2.6, 1);
@@ -142,6 +173,21 @@ const mists = [[-9, -9], [9, -7], [-10, 3], [10, 6], [-4, -13], [5, 11]].map(([x
   return s;
 });
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// 향 연기와 떠다니는 먼지
+const smoke = Array.from({ length: 14 }, (_, i) => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistMat.map, transparent: true, depthWrite: false }));
+  s.userData.at = i / 14;
+  scene.add(s);
+  return s;
+});
+add(scene, G.cyl, M.dark, [0.28, 0.3, 0.28], [1.9, 1.9, -10.9]);
+const dustAt = new Float32Array(900);
+for (let i = 0; i < 900; i += 3) dustAt.set([(Math.random() - 0.5) * 20, Math.random() * 7, -13 + Math.random() * 22], i);
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustAt, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xd8c8a8, size: 0.035, transparent: true, opacity: 0.55, depthWrite: false }));
+scene.add(dust);
 
 /* ---------- 방석 100개: 불단 가까운 가운데 자리부터 채운다 ---------- */
 const seats = [];
@@ -362,11 +408,11 @@ const boards = [[-2.15, '모으고낮추고'], [2.15, '울려깨워라']].map(([
 });
 
 // 지나온 길의 등: 두 번째 수수께끼
-const memory = [['drum', '북', -2.2], ['pagoda', '탑', -0.73], ['pillar', '기둥', 0.73], ['sword', '검', 2.2]].map(([key, text, x]) => {
+const memory = [['drum', '북', -2.4], ['pagoda', '탑', -1.2], ['shadow', '그림자', 0], ['pillar', '기둥', 1.2], ['sword', '검', 2.4]].map(([key, text, x]) => {
   const off = mat(0x4a4038), on = mat(0xe8b45a, { emissive: 0xa06a18 });
-  const lamp = add(scene, G.ball, off, [0.44, 0.52, 0.44], [x, 1.5, -9.4]);
+  const lamp = add(scene, G.ball, off, [0.4, 0.48, 0.4], [x, 1.5, -9.4]);
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: words(text, 128, 64, 40, '#fff3d6'), transparent: true, depthTest: false }));
-  tag.scale.set(1.05, 0.52, 1);
+  tag.scale.set(0.95, 0.47, 1);
   tag.position.set(x, 1.5, -8.85);
   scene.add(tag);
   lamp.userData.lamp = tag.userData.lamp = key;
@@ -380,7 +426,7 @@ function apply() {
     m.lamp.material = step >= 2 ? m.on : m.off;
   }
   halo.material.emissive.set(step >= 2 ? 0xc88a20 : 0x2a1a02);
-  if (step >= 3) { scene.background.set(0x8a6a72); scene.fog.color.set(0xb08a80); }
+  if (step >= 3) { scene.background.set(0x8a6a72); scene.fog.color.set(0xb08a80); scene.fog.far = 50; air.intensity = 2; }
 }
 const faceAltar = () => { view.target.set(0, 2.6, -10); view.yaw = 0; view.pitch = 0.22; view.dist = 10; };
 
@@ -390,14 +436,14 @@ function offer(act) {
   if (acts.join() !== 'hapjang,bow,bow,bow,moktak') return;
   step = 1; hint = 0; keep(); apply(); faceAltar();
   ring([330, 495, 660], 2.5);
-  note('불단 앞에 네 개의 등이 내려왔습니다. 눌러 보세요.');
+  note('불단 앞에 다섯 개의 등이 내려왔습니다.');
 }
 
 function close() { $('panel').hidden = true; $('panel').innerHTML = ''; }
 function riddle() {
   const PAGES = [
-    { text: '주련의 글<br>"두 손을 모아 마음을 모으고,<br>세 번 몸을 낮춰 나를 낮추고,<br>한 번 울려 잠을 깨워라."', hints: ['아래 세 버튼으로 풀 수 있습니다.', '버튼을 순서대로 누르세요. 절은 한 번 끝난 뒤에 다시 합니다.', '합장 1번 → 절하기 3번 → 목탁 1번'] },
-    { text: '"들어온 길을 잊지 마라.<br>처음 지난 곳부터 차례로 등을 밝혀라."', hints: ['산문에서 지나온 관문을 떠올리세요.', '일주문, 천왕문, 범종각, 석탑을 뜻하는 등입니다.', '기둥 → 검 → 북 → 탑 순서로 누르세요.'] },
+    { text: '주련의 글<br>"흩어진 마음을 하나로 모으고,<br>삼세의 부처께 몸을 낮춘 뒤,<br>잠든 산은 단 한 번만 깨워라."', hints: ['삼세는 과거·현재·미래입니다. 아래 세 버튼으로 풉니다.', '버튼을 순서대로 누르세요. 절은 한 번 끝난 뒤에 다시 합니다.', '합장 1번 → 절하기 3번 → 목탁 1번'] },
+    { text: '"돌아보아라. 가장 가까운 걸음부터 처음까지 등을 밝히되,<br>너를 쫓아온 것에는 불을 주지 마라."', hints: ['산문에서 지나온 관문을 거꾸로 떠올리세요. 그림자 등은 누르지 않습니다.', '석탑, 범종각, 천왕문, 일주문 순서입니다.', '탑 → 북 → 검 → 기둥 순서로 누르세요.'] },
   ];
   const page = PAGES[step];
   if (!page) return step === 2 ? letGo() : ending();
@@ -453,7 +499,8 @@ canvas.addEventListener('pointerup', e => {
   path.push(chosen.key);
   chosen.lamp.material = chosen.on;
   ring([440 + path.length * 110]);
-  const answer = ['pillar', 'sword', 'drum', 'pagoda'];
+  if (chosen.key === 'shadow') ring([73, 77], 2);
+  const answer = ['pagoda', 'drum', 'sword', 'pillar']; // 들어온 길을 거꾸로, 그림자는 빼고
   if (path.some((k, i) => k !== answer[i])) {
     path = []; apply(); note('바람에 등이 꺼졌습니다. 처음부터 다시.');
   } else if (path.length === 4) {
@@ -482,8 +529,30 @@ renderer.setAnimationLoop(() => {
     const far = camera.position.distanceTo(p.root.position);
     p.name.visible = id === myId || (far > 6 && far < 13); // 너무 가깝거나 먼 이름은 숨긴다
   }
-  candle.intensity = 24 + Math.sin(now / 130) * 2;
+  const flick = calm ? 0 : Math.sin(now / 130) + Math.sin(now / 47) * 0.6 + (Math.sin(now / 1700) > 0.985 ? -5 : 0);
+  candle.intensity = 16 + flick * 1.6;
+  flames.forEach((f, i) => { f.intensity = 9 + flick * (i ? 1.4 : 1); });
+  if (!calm) {
+    for (const s of smoke) {
+      const k = (s.userData.at + now / 9000) % 1;
+      s.position.set(1.9 + Math.sin(k * 9 + now / 2000) * 0.35 * k, 2.1 + k * 3.6, -10.9);
+      s.scale.set(0.15 + k * 1.1, 0.3 + k * 0.9, 1);
+      s.material.opacity = 0.35 * (1 - k);
+    }
+    dust.rotation.y = Math.sin(now / 20000) * 0.12;
+    dust.position.y = Math.sin(now / 6000) * 0.25;
+  }
   if (!calm) for (const m of mists) m.position.x = m.userData.x + Math.sin(now / 9000 + m.userData.x) * 2.2;
   if (sky && sky.position.y < 9) { sky.position.y += 0.012; sky.position.x = Math.sin(now / 900) * 0.3; }
   renderer.render(scene, camera);
 });
+
+/* ---------- 배경 소리: 처음 화면을 누를 때 시작한다 ---------- */
+addEventListener('pointerdown', () => {
+  ac ??= new (window.AudioContext || window.webkitAudioContext)();
+  ac.resume();
+  // 산문에서 소리를 껐다면 여기서도 배경 소리를 내지 않는다.
+  let quiet = false;
+  try { quiet = JSON.parse(localStorage.getItem('closed-sansa-v2') || '{}').sound === false; } catch (e) {}
+  if (!quiet) eerie(ac, ac.destination);
+}, { once: true });
