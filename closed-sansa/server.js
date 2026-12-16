@@ -68,7 +68,7 @@ wss.on('connection', ws => {
   const room = rooms.get(roomNo);
   let seat = 0;
   while (room.has(seat)) seat++;
-  const me = { id: nextId++, seat, name: makeName(room), ws, lastAct: 0, lastSkin: 0, skin: 'base' };
+  const me = { id: nextId++, seat, name: makeName(room), ws, lastAct: 0, lastSkin: 0, lastLantern: 0, skin: 'base' };
   room.set(seat, me);
 
   ws.send(JSON.stringify({ type: 'welcome', me: pub(me), room: roomNo, max: MAX, people: [...room.values()].map(pub) }));
@@ -77,10 +77,17 @@ wss.on('connection', ws => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('error', () => {});
-  // 받는 것은 합장·절 동작과 정해진 모습 이름뿐. 글자를 주고받는 통로는 없다.
+  // 받는 것은 합장·절 동작, 정해진 모습 이름, 연등에 적은 짧은 글(20자)뿐. 대화 기능은 없다. 글자를 주고받는 통로는 없다.
   ws.on('message', raw => {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
+    if (m && typeof m.lantern === 'string') { // 연등: 같은 법당 사람에게 글을 전한다. 서버에는 저장하지 않는다.
+      const text = Array.from(m.lantern.replace(/[\u0000-\u001f\u007f<>]/g, '').trim()).slice(0, 20).join('');
+      if (!text || Date.now() - me.lastLantern < 2000) return;
+      me.lastLantern = Date.now();
+      broadcast(room, { type: 'lantern', id: me.id, text }, me);
+      return;
+    }
     if (m && typeof m.skin === 'string' && SKINS.has(m.skin)) {
       if (Date.now() - me.lastSkin < 1000) return;
       me.lastSkin = Date.now();
