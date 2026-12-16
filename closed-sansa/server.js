@@ -53,7 +53,8 @@ function makeName(room) {
   const free = ADJ.flatMap(a => NOUN.map(b => `${a} ${b}`)).filter(n => !used.has(n));
   return free[Math.floor(Math.random() * free.length)];
 }
-const pub = p => ({ id: p.id, seat: p.seat, name: p.name });
+const SKINS = new Set(['base', 'dongja']);
+const pub = p => ({ id: p.id, seat: p.seat, name: p.name, skin: p.skin });
 function broadcast(room, message, except) {
   const data = JSON.stringify(message);
   for (const p of room.values()) if (p !== except && p.ws.readyState === 1) p.ws.send(data);
@@ -67,7 +68,7 @@ wss.on('connection', ws => {
   const room = rooms.get(roomNo);
   let seat = 0;
   while (room.has(seat)) seat++;
-  const me = { id: nextId++, seat, name: makeName(room), ws, lastAct: 0 };
+  const me = { id: nextId++, seat, name: makeName(room), ws, lastAct: 0, lastSkin: 0, skin: 'base' };
   room.set(seat, me);
 
   ws.send(JSON.stringify({ type: 'welcome', me: pub(me), room: roomNo, max: MAX, people: [...room.values()].map(pub) }));
@@ -76,10 +77,17 @@ wss.on('connection', ws => {
   ws.isAlive = true;
   ws.on('pong', () => { ws.isAlive = true; });
   ws.on('error', () => {});
-  // 받는 것은 합장과 절 동작뿐. 글자를 주고받는 통로는 없다.
+  // 받는 것은 합장·절 동작과 정해진 모습 이름뿐. 글자를 주고받는 통로는 없다.
   ws.on('message', raw => {
     let m;
     try { m = JSON.parse(raw); } catch { return; }
+    if (m && typeof m.skin === 'string' && SKINS.has(m.skin)) {
+      if (Date.now() - me.lastSkin < 1000) return;
+      me.lastSkin = Date.now();
+      me.skin = m.skin;
+      broadcast(room, { type: 'skin', id: me.id, skin: me.skin }, me);
+      return;
+    }
     if (!m || (m.act !== 'hapjang' && m.act !== 'bow')) return;
     if (Date.now() - me.lastAct < 800) return;
     me.lastAct = Date.now();
