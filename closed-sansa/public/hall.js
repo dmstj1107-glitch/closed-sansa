@@ -395,6 +395,8 @@ function connect() {
 const HALL_KEY = 'closed-sansa-hall';
 let step = 0; // 0 예 올리기, 1 지나온 길, 2 목탁 박자, 3 경전함 숫자, 4 내려놓기, 5 새벽
 try { step = Number(localStorage.getItem(HALL_KEY)) || 0; } catch (e) {}
+// 시험용: /hall.html?preview&step=5 처럼 열면 그 단계부터 볼 수 있다 (5=새벽, 6=동자)
+if (location.search.includes('preview')) { const q = new URLSearchParams(location.search).get('step'); if (q !== null) step = Math.max(0, Math.min(6, Number(q) || 0)); }
 const keep = () => { try { localStorage.setItem(HALL_KEY, step); } catch (e) {} };
 let acts = [], path = [], hint = 0, burden = '', eggGuess = 0;
 
