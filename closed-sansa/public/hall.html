@@ -29,6 +29,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 #panel[hidden]{display:none}
 #skinBtn{position:fixed;z-index:2;right:max(16px,env(safe-area-inset-right));top:calc(106px + env(safe-area-inset-top));flex:none;min-height:40px;padding:6px 12px;font-size:13px}
 #skinBtn[hidden]{display:none}
+#lanternBtn{position:fixed;z-index:2;right:max(16px,env(safe-area-inset-right));top:calc(154px + env(safe-area-inset-top));flex:none;min-height:40px;padding:6px 12px;font-size:13px}
+#lanternBtn[hidden]{display:none}
 #panel output{display:inline-block;min-width:2.5em;font-size:26px;color:var(--gold)}
 #panel .stepper{align-items:center}
 #panel .stepper button{min-width:48px;font-size:20px}
@@ -58,6 +60,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--gold);outline-offse
 </div>
 <button type="button" id="riddleBtn">수수께끼</button>
 <button type="button" id="skinBtn" hidden>모습</button>
+<button type="button" id="lanternBtn" hidden>연등 날리기</button>
 <div id="panel" hidden></div>
 <div id="epilogue" hidden aria-live="polite"></div>
 <div id="note" role="status"><span>한 손가락으로 둘러보고, 두 손가락으로 가까이 보세요.</span></div>

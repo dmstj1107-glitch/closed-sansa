@@ -582,6 +582,7 @@ function toggleSkin(to) {
   note(skinSave.skin === 'dongja' ? '황금빛 동자의 모습으로 앉았습니다.' : '원래 모습으로 앉았습니다.');
 }
 $('skinBtn').onclick = () => toggleSkin();
+$('lanternBtn').onclick = () => letGo(false);
 
 function tickBonus(now) {
   if (eggs.visible) eggList.forEach((e, i) => e.g.children[1].scale.setScalar(1.3 + Math.sin(now / 420 + i) * 0.16));
@@ -611,7 +612,6 @@ function tickBonus(now) {
   }
 }
 
-let sky; // 마지막에 떠오르는 연등
 function apply() {
   for (const m of memory) {
     m.lamp.visible = m.tag.visible = step >= 1 && step <= 3;
@@ -619,6 +619,7 @@ function apply() {
   }
   chest.visible = chestTag.visible = step === 3;
   eggs.visible = step === 5;
+  $('lanternBtn').hidden = step < 5;
   if (!flight && !opening && !kidStart) setDoor(step >= 6 ? 1 : 0);
   halo.material.emissive.set(step >= 2 ? 0xc88a20 : 0x2a1a02);
   if (step >= 5) { scene.background.set(0x8a6a72); scene.fog.color.set(0xb08a80); scene.fog.far = 50; air.intensity = 2; }
@@ -667,7 +668,7 @@ function riddle() {
           if ($('code').value.replace(/\D/g, '') === '1044') {
             close(); step = 4; hint = 0; keep(); apply(); ring([330, 495, 660, 990], 3);
             note('자물쇠가 풀리고 빈 두루마리 한 장이 나옵니다.');
-            setTimeout(letGo, 1800);
+            setTimeout(() => letGo(true), 1800);
           } else { ring([110], 0.7); note('자물쇠가 꿈쩍도 하지 않습니다.'); }
         };
       } },
@@ -687,7 +688,7 @@ function riddle() {
       bind() { $('swap').onclick = () => { close(); toggleSkin(); }; $('replay').onclick = ending; } },
   ];
   const page = PAGES[step];
-  if (!page) return step === 4 ? letGo() : ending();
+  if (!page) return step === 4 ? letGo(true) : ending();
   $('panel').innerHTML = `<p>${page.text}</p>${page.extra || ''}${hint ? `<p>힌트 ${hint}/3: ${page.hints[hint - 1]}</p>` : ''}<div>${page.hints.length && hint < 3 ? '<button id="more">힌트</button>' : ''}<button id="shut">닫기</button></div>`;
   $('panel').hidden = false;
   $('shut').onclick = close;
@@ -695,28 +696,39 @@ function riddle() {
   page.bind?.();
 }
 // 적은 글은 이 화면에만 그려지고, 저장하지도 보내지도 않는다.
-function letGo() {
-  $('panel').innerHTML = '<p>마지막입니다. 오늘 내려놓고 싶은 것을 한 줄 적으세요.<br>적은 글은 저장하거나 보내지 않습니다.</p><form id="release"><input id="burden" maxlength="20" autocomplete="off" aria-label="내려놓고 싶은 것"><div><button>띄워 보내기</button><button type="button" id="shut">닫기</button></div></form>';
+// 적은 글은 이 화면에만 그려지고, 저장하지도 보내지도 않는다. 연등은 몇 번이든 날릴 수 있다.
+const skies = [];
+function floatLantern(text) {
+  const lamp = new THREE.Group();
+  add(lamp, G.ball, mat(0xe8b45a, { emissive: 0xb06a20 }), [0.7, 0.8, 0.7], [0, 0, 0]);
+  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: words(text, 640, 80, 30, '#fff3d6'), transparent: true, depthTest: false }));
+  tag.scale.set(4.8, 0.6, 1);
+  tag.position.y = -1.2;
+  lamp.add(tag);
+  lamp.position.set((Math.random() - 0.5) * 5, 2.2, -7.5 - Math.random() * 3);
+  lamp.userData.sway = Math.random() * 6;
+  scene.add(lamp);
+  skies.push(lamp);
+  if (skies.length > 24) { const old = skies.shift(); scene.remove(old); }
+}
+function letGo(first = true) {
+  $('panel').innerHTML = `<p>${first ? '마지막입니다. ' : ''}오늘 내려놓고 싶은 것을 한 줄 적으세요.<br>적은 글은 저장하거나 보내지 않습니다.</p><form id="release"><input id="burden" maxlength="20" autocomplete="off" aria-label="내려놓고 싶은 것"><div><button>띄워 보내기</button><button type="button" id="shut">닫기</button></div></form>`;
   $('panel').hidden = false;
   $('shut').onclick = close;
+  $('burden').focus();
   $('release').onsubmit = e => {
     e.preventDefault();
     const text = $('burden').value.trim();
     if (!text) return;
     burden = text;
     close();
-    sky = new THREE.Group();
-    add(sky, G.ball, mat(0xe8b45a, { emissive: 0xb06a20 }), [0.7, 0.8, 0.7], [0, 0, 0]);
-    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: words(text, 640, 80, 30, '#fff3d6'), transparent: true, depthTest: false }));
-    tag.scale.set(4.8, 0.6, 1);
-    tag.position.y = -1.2;
-    sky.add(tag);
-    sky.position.set(0, 2.2, -7.5);
-    scene.add(sky);
-    step = 5; keep(); apply(); faceAltar();
-    ring([262, 392, 523, 784], 5);
-    note('글자가 연등이 되어 떠오릅니다.');
-    setTimeout(ending, 6000);
+    floatLantern(text);
+    ring([262, 392, 523, 784], first ? 5 : 3);
+    if (first) {
+      step = 5; keep(); apply(); faceAltar();
+      note('글자가 연등이 되어 떠오릅니다.');
+      setTimeout(ending, 6000);
+    } else note('또 하나의 마음이 연등이 되어 떠오릅니다.');
   };
 }
 function ending() {
@@ -742,11 +754,12 @@ function ending() {
     box.appendChild(p);
   });
   const row = document.createElement('div');
-  row.innerHTML = '<button id="stayHere">법당에 머물기</button><button id="again">법당 수수께끼 다시</button>';
+  row.innerHTML = '<button id="stayHere">법당에 머물기</button><button id="moreLantern">연등 하나 더</button><button id="again">법당 수수께끼 다시</button>';
   row.style.animationDelay = `${0.6 + lines.length * 2.8}s`;
   box.appendChild(row);
   box.hidden = false;
   box.onclick = () => box.classList.add('all'); // 화면을 누르면 한 번에 보인다
+  $('moreLantern').onclick = () => { box.hidden = true; letGo(false); };
   $('stayHere').onclick = () => { box.hidden = true; if (step === 5) note('새벽빛 속에서 법당 구석구석에 금빛이 어른거립니다.'); };
   $('again').onclick = () => { step = 0; keep(); location.reload(); };
 }
@@ -811,9 +824,11 @@ renderer.setAnimationLoop(() => {
   }
   if (!calm) for (const m of mists) m.position.x = m.userData.x + Math.sin(now / 9000 + m.userData.x) * 2.2;
   const dtS = Math.min(0.05, (now - (loopLast || now)) / 1000); loopLast = now;
-  if (sky) { // 연등은 하늘 끝으로 올라가 사라진다
-    sky.position.y += 0.9 * dtS; sky.position.x = Math.sin(now / 900) * 0.3;
-    if (sky.position.y > 11) { scene.remove(sky); sky = null; }
+  for (let k = skies.length - 1; k >= 0; k--) { // 연등은 하늘 끝으로 올라가 사라진다
+    const lamp = skies[k];
+    lamp.position.y += 0.9 * dtS;
+    lamp.position.x += Math.sin(now / 900 + lamp.userData.sway) * 0.3 * dtS;
+    if (lamp.position.y > 11) { scene.remove(lamp); skies.splice(k, 1); }
   }
   tickBonus(now);
   renderer.render(scene, camera);
