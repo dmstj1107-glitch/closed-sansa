@@ -64,9 +64,6 @@ const M = {
   gold: new THREE.MeshStandardMaterial({ color: 0xb08640, metalness: 0.65, roughness: 0.45, emissive: 0x171002 }), dark: mat(0x2a211c), cushion: mat(0x6e2f24), mine: mat(0xe8b45a, { emissive: 0x4a3208 }),
   robe: mat(0x8d8f8a), skin: mat(0xd9ac84), flame: new THREE.MeshBasicMaterial({ color: 0xffd27a }),
 };
-// 연화대를 두른 금빛 알: 수수께끼 중에는 은은히 빛난다.
-const BEADS = 14;
-M.bead = new THREE.MeshStandardMaterial({ color: 0xb08640, metalness: 0.65, roughness: 0.45, emissive: 0x171002 });
 const G = {
   box: new THREE.BoxGeometry(1, 1, 1),
   ball: new THREE.SphereGeometry(1, 20, 14),
@@ -115,9 +112,9 @@ const buddha = new THREE.Group();
 buddha.position.set(0, 1.75, -12.2);
 scene.add(buddha);
 add(buddha, G.cyl, M.teal, [1.7, 0.35, 1.3], [0, 0.18, 0]);
-for (let i = 0; i < BEADS; i++) {
-  const a = (i / BEADS) * Math.PI * 2;
-  add(buddha, G.ball, M.bead, [0.28, 0.2, 0.28], [Math.cos(a) * 1.6, 0.4, Math.sin(a) * 1.2]);
+for (let i = 0; i < 14; i++) {
+  const a = (i / 14) * Math.PI * 2;
+  add(buddha, G.ball, M.gold, [0.28, 0.2, 0.28], [Math.cos(a) * 1.6, 0.4, Math.sin(a) * 1.2]);
 }
 add(buddha, G.ball, M.gold, [1.45, 0.45, 1.0], [0, 0.75, 0]);      // 결가부좌
 add(buddha, G.cone, M.gold, [0.85, 1.7, 0.6], [0, 1.75, 0]);       // 몸
@@ -217,23 +214,47 @@ function label(text, mine) {
 const people = new Map(); // id -> 앉은 모습
 let myId = null;
 
-function sit(person, mine) {
-  const root = new THREE.Group();
-  root.position.copy(seats[person.seat]);
+M.kidRobe = mat(0xd9a441, { emissive: 0x5a3a08 });
+M.kidGlow = new THREE.MeshBasicMaterial({ color: 0xffe9a8 });
+G.ring = new THREE.TorusGeometry(1, 0.06, 8, 28);
+function makeFigure(kid) {
+  const figure = new THREE.Group();
+  figure.scale.setScalar(kid ? 0.82 : 1);
   const body = new THREE.Group(); // 절할 때 앞으로 숙이는 부분
-  root.add(body);
-  add(root, G.ball, M.robe, [0.56, 0.2, 0.42], [0, 0.33, 0]);          // 다리
-  add(body, G.cone, M.robe, [0.36, 0.72, 0.28], [0, 0.72, 0.05]);      // 몸
-  add(body, G.ball, M.skin, [0.23, 0.25, 0.23], [0, 1.28, 0.03]);      // 머리
+  figure.add(body);
+  const robe = kid ? M.kidRobe : M.robe, r = kid ? 0.29 : 0.23;
+  add(figure, G.ball, robe, [0.56, 0.2, 0.42], [0, 0.33, 0]);           // 다리
+  add(body, G.cone, robe, [0.36, 0.72, 0.28], [0, 0.72, 0.05]);         // 몸
+  add(body, G.ball, M.skin, [r, r * 1.08, r], [0, kid ? 1.32 : 1.28, 0.03]); // 머리
+  if (kid) {
+    add(body, G.ball, M.kidRobe, [0.1, 0.1, 0.1], [-0.22, 1.62, 0.03]); // 쌍상투
+    add(body, G.ball, M.kidRobe, [0.1, 0.1, 0.1], [0.22, 1.62, 0.03]);
+    add(body, G.ring, M.kidGlow, [0.3, 0.3, 0.3], [0, 1.78, 0.03]).rotation.x = Math.PI / 2; // 머리 위 빛
+    add(body, G.box, M.red, [0.62, 0.07, 0.4], [0, 0.55, 0.05]);        // 붉은 띠
+  }
   const rest = add(body, G.ball, M.skin, [0.17, 0.08, 0.12], [0, 0.55, -0.34]); // 무릎 위 손
   const palms = add(body, G.ball, M.skin, [0.07, 0.2, 0.08], [0, 0.93, -0.33]); // 합장한 손
   palms.visible = false;
+  return { figure, body, rest, palms };
+}
+function sit(person, mine) {
+  const root = new THREE.Group();
+  root.position.copy(seats[person.seat]);
+  const { figure, body, rest, palms } = makeFigure(person.skin === 'dongja');
+  root.add(figure);
   const name = label(person.name, mine);
   name.position.y = 1.85;
   root.add(name);
   scene.add(root);
   if (mine) cushions[person.seat].material = M.mine;
-  people.set(person.id, { root, body, rest, palms, name, seat: person.seat, act: null, start: 0 });
+  people.set(person.id, { root, body, rest, palms, name, seat: person.seat, act: null, start: 0, info: person, mine });
+}
+function setSkin(id, skin) {
+  const p = people.get(id);
+  if (!p || p.info.skin === skin) return;
+  const info = { ...p.info, skin };
+  leave(id);
+  sit(info, p.mine);
 }
 function leave(id) {
   const p = people.get(id);
@@ -327,7 +348,7 @@ function moktak() {
 
 for (const b of document.querySelectorAll('button[data-act]')) b.addEventListener('click', () => {
   const act = b.dataset.act;
-  if (act === 'moktak') { moktak(); note('똑.'); offer(act); tapRhythm(); return; }
+  if (act === 'moktak') { moktak(); note('똑.'); offer(act); return; }
   if (act === 'bow' && people.get(myId)?.act === 'bow') return; // 한 번의 절을 마친 뒤에
   perform(myId, act);
   if (socket?.readyState === 1) socket.send(JSON.stringify({ act }));
@@ -347,6 +368,8 @@ function connect() {
       wait = 1000;
       myId = m.me.id; max = m.max; roomNo = m.room;
       for (const p of m.people) sit(p, p.id === myId);
+      $('skinBtn').hidden = !skinSave.unlocked;
+      if (skinSave.unlocked && skinSave.skin === 'dongja') { setSkin(myId, 'dongja'); socket.send(JSON.stringify({ skin: 'dongja' })); }
       $('myName').textContent = m.me.name;
       lookAtSeat(m.me.seat);
       note(`안개가 걷힙니다. ${m.me.name} 님의 방석은 금빛입니다.`);
@@ -355,6 +378,7 @@ function connect() {
     if (m.type === 'join') sit(m.person, false);
     if (m.type === 'leave') leave(m.id);
     if (m.type === 'act') perform(m.id, m.act);
+    if (m.type === 'skin') setSkin(m.id, m.skin);
     showCount();
   };
   socket.onclose = () => {
@@ -368,22 +392,11 @@ function connect() {
 }
 
 /* ---------- 법당의 수수께끼 (각자 따로 푼다) ---------- */
-// 단계: 0 예 올리기 → 1 지나온 길 → 2 연등 → 3 목탁 장단 → 4 금빛 알 → 5 내려놓기 → 6 새벽
-const HALL_KEY = 'closed-sansa-hall-v2';
-const LAST = 6;
-let step = 0;
-try {
-  const saved = localStorage.getItem(HALL_KEY);
-  if (saved !== null) step = Number(saved) || 0;
-  else {
-    // 예전 기록(0~3)을 새 단계로 옮긴다. 예전의 3(새벽)은 새 6.
-    const old = Number(localStorage.getItem('closed-sansa-hall')) || 0;
-    step = old >= 3 ? LAST : old;
-  }
-} catch (e) {}
-step = Math.min(LAST, Math.max(0, step));
+const HALL_KEY = 'closed-sansa-hall';
+let step = 0; // 0 예 올리기, 1 지나온 길, 2 목탁 박자, 3 경전함 숫자, 4 내려놓기, 5 새벽
+try { step = Number(localStorage.getItem(HALL_KEY)) || 0; } catch (e) {}
 const keep = () => { try { localStorage.setItem(HALL_KEY, step); } catch (e) {} };
-let acts = [], path = [], glow = [], taps = [], hint = 0;
+let acts = [], path = [], hint = 0, burden = '', eggGuess = 0;
 
 function ring(freqs, dur = 1.6) {
   ac ??= new (window.AudioContext || window.webkitAudioContext)();
@@ -433,32 +446,187 @@ const memory = [['drum', '북', -2.4], ['pagoda', '탑', -1.2], ['shadow', '그�
   return { key, lamp, tag, off, on };
 });
 
-// 벽의 연등과 같은 세 빛깔: 세 번째 수수께끼. 벽의 연등이 돌아가는 차례를 읽어야 한다.
-const LANTERN = { red: 0xc8563c, teal: 0x3f8a7c, gold: 0xe8b45a };
-const lanterns = [['teal', -1.5], ['gold', 0], ['red', 1.5]].map(([key, x]) => {
-  const off = mat(new THREE.Color(LANTERN[key]).multiplyScalar(0.3).getHex());
-  const on = mat(LANTERN[key], { emissive: new THREE.Color(LANTERN[key]).multiplyScalar(0.6).getHex() });
-  const orb = add(scene, G.ball, off, [0.42, 0.5, 0.42], [x, 3.0, -9.4]);
-  orb.userData.lantern = key;
-  return { key, orb, off, on };
-});
-const LANTERN_ANSWER = ['gold', 'red', 'teal']; // 불단에서 가장 먼 등은 금빛 → 이어서 붉음, 푸름
+// 3단계: 경전함
+const chest = new THREE.Group();
+add(chest, G.box, M.red, [1.4, 0.7, 0.9], [0, 0.35, 0]);
+add(chest, G.box, M.gold, [1.46, 0.08, 0.96], [0, 0.74, 0]);
+add(chest, G.box, M.gold, [0.18, 0.22, 0.05], [0, 0.45, 0.47]);
+chest.position.set(0, 0, -8.1);
+const chestTag = new THREE.Sprite(new THREE.SpriteMaterial({ map: words('경전함', 128, 64, 40, '#fff3d6'), transparent: true, depthTest: false }));
+chestTag.scale.set(0.95, 0.47, 1);
+chestTag.position.set(0, 1.35, -8.1);
+chest.children[0].userData.chest = chestTag.userData.chest = true;
+chest.visible = chestTag.visible = false;
+scene.add(chest, chestTag);
 
-let skies = []; // 내려놓은 마음마다 하나씩 떠오르는 연등
+/* ---------- 새벽 뒤의 비밀: 황금 알, 다시 열리는 법당 문, 동자 ---------- */
+const SKIN_KEY = 'closed-sansa-skin';
+let skinSave = { unlocked: false, skin: 'base' };
+try { Object.assign(skinSave, JSON.parse(localStorage.getItem(SKIN_KEY) || '{}')); } catch (e) {}
+const keepSkin = () => { try { localStorage.setItem(SKIN_KEY, JSON.stringify(skinSave)); } catch (e) {} };
+
+const GOLD_EGGS = 7;
+const EGG_SPOTS = [ // x, y, z, 황금이면 1
+  [-3.4, 2.0, -11.2, 1], [3.5, 2.0, -12.3, 1], [0, 3.1, -11.35, 1],
+  [-10.6, 0.22, -13.8, 1], [10.6, 0.22, -6, 1], [-10.5, 0.22, 2.5, 1], [7.2, 0.22, 8.45, 1],
+  [-1.9, 2.0, -10.8, 0], [-5.4, 0.22, -5.15, 0],
+];
+const eggMat = {
+  1: new THREE.MeshStandardMaterial({ color: 0xe8b45a, emissive: 0xb07a18, emissiveIntensity: 1.2, metalness: 0.5, roughness: 0.3 }),
+  0: new THREE.MeshStandardMaterial({ color: 0xc9d3d6, emissive: 0x4a5a5e, emissiveIntensity: 1, metalness: 0.5, roughness: 0.3 }),
+};
+const eggs = new THREE.Group();
+const eggList = EGG_SPOTS.map(([x, y, z, gold]) => {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  add(g, G.ball, eggMat[gold], [0.21, 0.29, 0.21], [0, 0, 0]);
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: mistMat.map, color: gold ? 0xffc860 : 0xbfd0d8, transparent: true, opacity: gold ? 0.75 : 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+  glow.scale.set(1.3, 1.3, 1);
+  g.add(glow);
+  eggs.add(g);
+  return { g, gold, home: new THREE.Vector3(x, y, z) };
+});
+eggs.visible = false;
+scene.add(eggs);
+
+// 뒷벽의 법당 문
+const doorGroup = new THREE.Group();
+doorGroup.position.set(0, 0, 12.88);
+const leaves = [-1, 1].map(side => add(doorGroup, G.box, M.red, [1.2, 4.4, 0.14], [side * 0.62, 2.2, 0]));
+add(doorGroup, G.box, M.teal, [3.0, 0.3, 0.3], [0, 4.55, 0]);
+for (const x of [-1.45, 1.45]) add(doorGroup, G.box, M.teal, [0.25, 4.5, 0.3], [x, 2.25, 0]);
+const dawnMap = (() => {
+  const c = document.createElement('canvas'); c.width = 8; c.height = 128;
+  const g = c.getContext('2d'), f = g.createLinearGradient(0, 0, 0, 128);
+  f.addColorStop(0, '#fff3d0'); f.addColorStop(0.55, '#ffd890'); f.addColorStop(1, '#f2a85a');
+  g.fillStyle = f; g.fillRect(0, 0, 8, 128);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const doorGlow = new THREE.Mesh(new THREE.PlaneGeometry(2.44, 4.4), new THREE.MeshBasicMaterial({ map: dawnMap, fog: false }));
+doorGlow.position.set(0, 2.2, 0.07);
+doorGlow.rotation.y = Math.PI;
+doorGroup.add(doorGlow);
+scene.add(doorGroup);
+const doorLight = new THREE.PointLight(0xffe2a0, 0, 26);
+doorLight.position.set(0, 2.2, 11);
+scene.add(doorLight);
+let doorP = 0;
+function setDoor(p) {
+  doorP = p;
+  leaves.forEach((leaf, i) => { leaf.position.x = (i ? 1 : -1) * (0.62 + 1.15 * p); });
+  doorGlow.visible = p > 0;
+  doorLight.intensity = 40 * p;
+}
+setDoor(0);
+
+// 문으로 걸어오는 동자
+const kid = new THREE.Group();
+{ const f = makeFigure(true); kid.add(f.figure); add(kid, G.cyl, M.gold, [0.6, 0.08, 0.6], [0, 0.08, 0]); f.figure.position.y = 0.12; }
+const kidLight = new THREE.PointLight(0xffd890, 12, 8);
+kidLight.position.set(0, 1.4, 0.4);
+kid.add(kidLight);
+kid.visible = false;
+scene.add(kid);
+
+const hatchLight = new THREE.PointLight(0xffe0a0, 0, 30);
+hatchLight.position.set(0, 3, -9);
+scene.add(hatchLight);
+const nest = new THREE.Vector3(0, 2.3, -10.9);
+let flight = null, hatchAt = 0, opening = null, kidStart = 0, loopLast = 0;
+const faceDoor = () => { view.target.set(0, 2.2, 13); view.yaw = Math.PI; view.pitch = 0.18; view.dist = 11; };
+
+function offerEggs(n) {
+  if (flight || opening) return;
+  if (n !== GOLD_EGGS) {
+    ring([110], 0.8);
+    note(n < GOLD_EGGS ? '불단의 빛이 흔들립니다. 아직 더 있는 듯합니다.' : '없는 알까지 올리려 하자 불단의 빛이 꺼집니다.');
+    return;
+  }
+  close();
+  step = 6; keep();
+  skinSave.unlocked = true; keepSkin();
+  flight = { t0: performance.now() };
+  faceAltar();
+  ring([262, 392, 523], 3);
+  note('황금 알들이 불단으로 날아오릅니다.');
+}
+function hatch(now) {
+  hatchAt = now;
+  eggs.visible = false;
+  ring([523, 784, 1046], 4);
+  note('알들이 하나로 모여 금빛으로 갈라집니다.');
+  setTimeout(() => {
+    faceDoor();
+    opening = { t0: performance.now() };
+    ring([98, 147, 196], 3.5);
+    note('닫혀 있던 법당 문이 천천히 열립니다.');
+  }, 1800);
+}
+function greetKid() {
+  $('panel').innerHTML = '<p>문틈의 빛 속에서 작은 동자가 둥실 떠 걸어옵니다.<br>황금 알이 갈라진 자리에서 태어난 아이입니다.</p><p>"오래 기다렸어요. 이제 저도 곁에 앉을게요."</p><div><button id="join">동자의 모습으로 앉기</button><button id="shut">나중에</button></div>';
+  $('panel').hidden = false;
+  $('shut').onclick = () => { close(); kid.visible = false; $('skinBtn').hidden = false; };
+  $('join').onclick = () => {
+    close(); kid.visible = false;
+    $('skinBtn').hidden = false;
+    toggleSkin('dongja');
+    const mine = people.get(myId);
+    if (mine) lookAtSeat(mine.seat);
+  };
+}
+function toggleSkin(to) {
+  skinSave.skin = to ?? (skinSave.skin === 'dongja' ? 'base' : 'dongja');
+  keepSkin();
+  setSkin(myId, skinSave.skin);
+  if (socket?.readyState === 1) socket.send(JSON.stringify({ skin: skinSave.skin }));
+  note(skinSave.skin === 'dongja' ? '황금빛 동자의 모습으로 앉았습니다.' : '원래 모습으로 앉았습니다.');
+}
+$('skinBtn').onclick = () => toggleSkin();
+
+function tickBonus(now) {
+  if (eggs.visible) eggList.forEach((e, i) => e.g.children[1].scale.setScalar(1.3 + Math.sin(now / 420 + i) * 0.16));
+  if (flight) {
+    const k = Math.min(1, (now - flight.t0) / 2600), e = k * k * (3 - 2 * k);
+    for (const egg of eggList) if (egg.gold) {
+      egg.g.position.lerpVectors(egg.home, nest, e);
+      egg.g.position.y += Math.sin(Math.PI * e) * 1.4;
+      egg.g.scale.setScalar(1 - 0.5 * e);
+    }
+    if (k >= 1) { flight = null; hatch(now); }
+  }
+  if (hatchAt) {
+    const k = (now - hatchAt) / 2400;
+    hatchLight.intensity = k < 1 ? 180 * Math.pow(1 - k, 1.5) : 0;
+    if (k >= 1) hatchAt = 0;
+  }
+  if (opening) {
+    const k = Math.min(1, (now - opening.t0) / 3000);
+    setDoor(k * k * (3 - 2 * k));
+    if (k >= 1) { opening = null; kid.visible = true; kidStart = now; }
+  }
+  if (kidStart) {
+    const k = Math.min(1, (now - kidStart) / 5000);
+    kid.position.set(Math.sin(k * 3) * 0.25, 0.55 + Math.abs(Math.sin(now / 260)) * 0.06, 12.2 - 4.5 * k);
+    if (k >= 1) { kidStart = 0; greetKid(); }
+  }
+}
+
+let sky; // 마지막에 떠오르는 연등
 function apply() {
   for (const m of memory) {
-    m.lamp.visible = m.tag.visible = step === 1 || step === 2;
-    m.lamp.material = step >= 2 ? m.on : m.off;
+    m.lamp.visible = m.tag.visible = step >= 1 && step <= 3;
+    m.lamp.material = step >= 2 && m.key !== 'shadow' ? m.on : m.off;
   }
-  for (const l of lanterns) { l.orb.visible = step === 2; l.orb.material = l.off; }
-  M.bead.emissive.set(step === 4 ? 0x7a5410 : 0x171002);
+  chest.visible = chestTag.visible = step === 3;
+  eggs.visible = step === 5;
+  if (!flight && !opening && !kidStart) setDoor(step >= 6 ? 1 : 0);
   halo.material.emissive.set(step >= 2 ? 0xc88a20 : 0x2a1a02);
-  if (step >= LAST) { scene.background.set(0x8a6a72); scene.fog.color.set(0xb08a80); scene.fog.far = 50; air.intensity = 2; }
+  if (step >= 5) { scene.background.set(0x8a6a72); scene.fog.color.set(0xb08a80); scene.fog.far = 50; air.intensity = 2; }
 }
 const faceAltar = () => { view.target.set(0, 2.6, -10); view.yaw = 0; view.pitch = 0.22; view.dist = 10; };
-const faceBase = () => { view.target.set(0, 2.2, -12); view.yaw = 0; view.pitch = 0.5; view.dist = 6; };
 
 function offer(act) {
+  if (step === 2 && act === 'moktak') return beat();
   if (step !== 0) return;
   acts = [...acts, act].slice(-5);
   if (acts.join() !== 'hapjang,bow,bow,bow,moktak') return;
@@ -467,129 +635,119 @@ function offer(act) {
   note('불단 앞에 다섯 개의 등이 내려왔습니다.');
 }
 
-// 세 번째: 불단 위에 내려온 세 연등을 밝힌다.
-function pressLantern(orb) {
-  if (step !== 2) return;
-  const chosen = lanterns.find(l => l.orb === orb);
-  glow.push(chosen.key);
-  chosen.orb.material = chosen.on;
-  ring([392 + glow.length * 110]);
-  if (glow.some((k, i) => k !== LANTERN_ANSWER[i])) {
-    glow = []; apply(); note('바람에 연등이 흔들렸습니다. 처음부터 다시.');
-  } else if (glow.length === LANTERN_ANSWER.length) {
-    glow = []; step = 3; hint = 0; keep(); apply();
-    ring([330, 495, 660], 3);
-    note('세 등이 한꺼번에 환해지고, 어디선가 장단이 들려옵니다.');
-  }
-}
-
-// 네 번째: 목탁으로 장단을 친다. 길게, 길게, 짧게, 짧게 (똑 …… 똑 …… 똑똑똑)
-function tapRhythm() {
-  if (step !== 3) return;
-  taps = [...taps, performance.now()].slice(-5);
-  if (taps.length < 5) return;
-  const d = taps.slice(1).map((t, i) => (t - taps[i]) / 1000);
-  if (d[0] >= 0.9 && d[0] <= 6 && d[1] >= 0.9 && d[1] <= 6 && d[2] <= 0.5 && d[3] <= 0.5) {
-    taps = []; step = 4; hint = 0; keep(); apply(); faceBase();
-    ring([262, 392, 523], 3);
-    note('장단이 법당에 번지고, 연화대의 금빛 알이 은은히 빛납니다.');
-  }
+// 2단계: 스님의 목탁 박자 (가깝게 두 번, 그 두 배만큼 쉬고 한 번)
+let taps = [];
+function playBeat() { moktak(); setTimeout(moktak, 450); setTimeout(moktak, 1350); note('스님의 박자를 들어 보세요.'); }
+function beat() {
+  const now = performance.now();
+  if (taps.length && now - taps[taps.length - 1] > 2600) taps = [];
+  taps.push(now);
+  if (taps.length < 3) return;
+  const a = taps[1] - taps[0], b = taps[2] - taps[1];
+  taps = [];
+  if (a > 250 && a < 800 && b > a * 1.6 && b < a * 2.7) {
+    step = 3; hint = 0; keep(); apply(); ring([330, 495, 660], 3);
+    note('불단 앞에서 경전함이 나직이 울립니다.');
+    setTimeout(riddle, 1500);
+  } else note('박자가 어긋났습니다. 다시 들어 보세요.');
 }
 
 function close() { $('panel').hidden = true; $('panel').innerHTML = ''; }
 function riddle() {
-  const typed = $('num')?.value ?? '';
   const PAGES = [
     { text: '주련의 글<br>"흩어진 마음을 하나로 모으고,<br>삼세의 부처께 몸을 낮춘 뒤,<br>잠든 산은 단 한 번만 깨워라."', hints: ['삼세는 과거·현재·미래입니다. 아래 세 버튼으로 풉니다.', '버튼을 순서대로 누르세요. 절은 한 번 끝난 뒤에 다시 합니다.', '합장 1번 → 절하기 3번 → 목탁 1번'] },
     { text: '"돌아보아라. 가장 가까운 걸음부터 처음까지 등을 밝히되,<br>너를 쫓아온 것에는 불을 주지 마라."', hints: ['산문에서 지나온 관문을 거꾸로 떠올리세요. 그림자 등은 누르지 않습니다.', '석탑, 범종각, 천왕문, 일주문 순서입니다.', '탑 → 북 → 검 → 기둥 순서로 누르세요.'] },
-    { text: '"법당 벽의 연등은 한 줄로 돌고 돈다.<br>불단에서 가장 먼 끝에 걸린 등의 빛이 첫째,<br>그 빛에서 이어지는 차례대로 세 등을 밝혀라."', hints: ['벽을 따라 걸린 연등을 불단에서 입구 쪽으로 훑어보세요. 같은 색이 되풀이됩니다.', '돌아가는 차례는 붉음 → 푸름 → 금빛 → 다시 붉음… 입구에 가장 가까운 등은 금빛입니다.', '금빛 → 붉음 → 푸름 순서로 누르세요.'] },
-    { text: '"한 번 울리고 숨을 고르고,<br>또 한 번 울리고 숨을 고른 뒤,<br>이번엔 서둘러 세 번."', hints: ['아래 목탁 버튼으로 장단을 칩니다. 천천히 칠 곳과 빠르게 칠 곳이 있습니다.', '모두 다섯 번 칩니다. 앞의 두 번은 사이를 1초쯤 두고, 뒤의 세 번은 재빨리 이어 칩니다.', '똑 …… 똑 …… 똑똑똑'] },
-    { text: '"연화대를 둘러 놓인 금빛 알을 헤아려라.<br>그 수를 적어 올려라."', hints: ['불상 아래 연화대를 빙 둘러 작은 금빛 알이 놓여 있습니다. 가까이 확대해서 세어 보세요.', '열 개는 넘고 스무 개는 안 됩니다.', '열네 개입니다.'], number: true },
+    { text: '목탁에 새겨진 글<br>"가깝게 두 번, 그 사이의 두 배만큼 쉬고 한 번.<br>들은 대로 쳐 보아라."', hints: ['먼저 박자를 들어 보세요. 아래 목탁 버튼으로 칩니다.', '똑 똑 … (그 두 배만큼 쉬고) … 똑. 천천히 세 번.', '첫 두 번은 반 초 간격, 마지막은 한 박 더 쉬고 칩니다.'],
+      extra: '<div><button id="listen">박자 들어보기</button></div>', bind() { $('listen').onclick = playBeat; } },
+    { text: '경전함의 자물쇠 글<br>"산문에서 종을 모두 몇 번 울렸는가,<br>탑을 모두 몇 바퀴 돌았는가,<br>천왕은 몇 분이셨는가.<br>그 수를 이어 적어라."', hints: ['걸어온 길에서 한 일들을 세어 보세요.', '종은 1+2+3+4번, 탑은 시계 방향과 반대 방향을 모두 돌았습니다.', '10 · 4 · 4. 정답은 1044입니다.'],
+      extra: '<form id="codeForm"><input id="code" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="숫자"><div><button>열어 보기</button></div></form>',
+      bind() {
+        $('codeForm').onsubmit = e => {
+          e.preventDefault();
+          if ($('code').value.replace(/\D/g, '') === '1044') {
+            close(); step = 4; hint = 0; keep(); apply(); ring([330, 495, 660, 990], 3);
+            note('자물쇠가 풀리고 빈 두루마리 한 장이 나옵니다.');
+            setTimeout(letGo, 1800);
+          } else { ring([110], 0.7); note('자물쇠가 꿈쩍도 하지 않습니다.'); }
+        };
+      } },
+    null, // 4단계(내려놓기)는 쪽지 없이 letGo()가 맡는다
+    { text: '새벽빛이 스며들자 법당 곳곳에 금빛이 어른거립니다.<br>"황금빛 알은 모두 몇 개인가.<br>은빛은 세지 말고, 센 만큼만 불단에 올려라."',
+      hints: ['불단 주변만이 아니라 기둥 아래와 구석 바닥도 살펴보세요. 은빛 알은 세지 않습니다.', '화면을 돌려 보세요. 불단 위에 둘, 불상의 손 위에 하나, 나머지는 바닥 구석에 있습니다.', '황금빛 알은 일곱 개입니다.'],
+      extra: '<form id="eggForm"><div class="stepper"><button type="button" id="dec">−</button><output id="eggN">0</output><button type="button" id="inc">+</button></div><div><button>불단에 올리기</button><button type="button" id="replay">엔딩 다시 보기</button></div></form>',
+      bind() {
+        const out = $('eggN'); out.textContent = eggGuess;
+        $('inc').onclick = () => { eggGuess = Math.min(12, eggGuess + 1); out.textContent = eggGuess; };
+        $('dec').onclick = () => { eggGuess = Math.max(0, eggGuess - 1); out.textContent = eggGuess; };
+        $('eggForm').onsubmit = e => { e.preventDefault(); offerEggs(eggGuess); };
+        $('replay').onclick = ending;
+      } },
+    { text: '법당 문이 다시 열려 있습니다.<br>황금 알에서 태어난 동자가 곁에 앉을 수 있습니다.', hints: [],
+      extra: '<div><button type="button" id="swap">모습 바꾸기</button><button type="button" id="replay">엔딩 다시 보기</button></div>',
+      bind() { $('swap').onclick = () => { close(); toggleSkin(); }; $('replay').onclick = ending; } },
   ];
-  if (step === 5) return letGo();
-  if (step >= LAST) return ending();
   const page = PAGES[step];
-  const form = page.number ? '<form id="count"><input id="num" type="number" inputmode="numeric" min="0" max="99" autocomplete="off" aria-label="금빛 알의 수"><div><button>올리기</button></div></form>' : '';
-  $('panel').innerHTML = `<p>${page.text}</p>${hint ? `<p>힌트 ${hint}/3: ${page.hints[hint - 1]}</p>` : ''}${form}<div>${hint < 3 ? '<button id="more">힌트</button>' : ''}<button id="shut">닫기</button></div>`;
+  if (!page) return step === 4 ? letGo() : ending();
+  $('panel').innerHTML = `<p>${page.text}</p>${page.extra || ''}${hint ? `<p>힌트 ${hint}/3: ${page.hints[hint - 1]}</p>` : ''}<div>${page.hints.length && hint < 3 ? '<button id="more">힌트</button>' : ''}<button id="shut">닫기</button></div>`;
   $('panel').hidden = false;
   $('shut').onclick = close;
   if ($('more')) $('more').onclick = () => { hint++; riddle(); };
-  if (page.number) {
-    $('num').value = typed;
-    $('count').onsubmit = e => {
-      e.preventDefault();
-      if ($('num').value === '') return;
-      const n = Number($('num').value);
-      if (n !== BEADS) return note(n < BEADS ? '알이 더 많습니다. 다시 세어 보세요.' : '알이 그렇게 많지는 않습니다. 다시 세어 보세요.');
-      $('num').blur();
-      close();
-      step = 5; hint = 0; keep(); apply(); faceAltar();
-      ring([330, 495, 660, 990], 3);
-      note('금빛 알이 하나둘 잦아들고, 법당이 고요해집니다.');
-      setTimeout(letGo, 1500);
-    };
-  }
+  page.bind?.();
 }
-
-// 적은 글은 이 화면에만 그려지고, 저장하지도 보내지도 않는다. 몇 번이든 적을 수 있다.
-let released = 0;
-function floatLantern(text) {
-  const lamp = new THREE.Group();
-  add(lamp, G.ball, mat(0xe8b45a, { emissive: 0xb06a20 }), [0.7, 0.8, 0.7], [0, 0, 0]);
-  const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: words(text, 640, 80, 30, '#fff3d6'), transparent: true, depthTest: false }));
-  tag.scale.set(3.6, 0.45, 1);
-  tag.position.y = -1.1;
-  lamp.add(tag);
-  const n = skies.length, col = n % 3, row = Math.floor(n / 3) % 3, lap = Math.floor(n / 9);
-  const x = (col - 1) * 3.8 + (Math.random() - 0.5) * 0.6;
-  lamp.position.set(x, 2.2, -7.5 - lap * 0.8 - row * 0.3);
-  lamp.userData = { baseX: x, top: 4.4 + row * 1.7, phase: Math.random() * 6 };
-  scene.add(lamp);
-  skies.push(lamp);
-}
+// 적은 글은 이 화면에만 그려지고, 저장하지도 보내지도 않는다.
 function letGo() {
-  $('panel').innerHTML = `<p>마지막입니다. 오늘 내려놓고 싶은 것을 한 줄 적으세요.<br>마음이 비워질 때까지 몇 번이든 적어도 좋습니다.<br>적은 글은 저장하거나 보내지 않습니다.</p>
-    <form id="release"><input id="burden" maxlength="20" autocomplete="off" aria-label="내려놓고 싶은 것">
-    <p id="released" role="status">${released ? `${released}개를 띄워 보냈습니다. 더 있다면 계속 적어도 좋습니다.` : ''}</p>
-    <div><button>띄워 보내기</button><button type="button" id="finish"${released ? '' : ' disabled'}>다 내려놓았습니다</button><button type="button" id="shut">닫기</button></div></form>`;
+  $('panel').innerHTML = '<p>마지막입니다. 오늘 내려놓고 싶은 것을 한 줄 적으세요.<br>적은 글은 저장하거나 보내지 않습니다.</p><form id="release"><input id="burden" maxlength="20" autocomplete="off" aria-label="내려놓고 싶은 것"><div><button>띄워 보내기</button><button type="button" id="shut">닫기</button></div></form>';
   $('panel').hidden = false;
-  $('shut').onclick = () => { $('burden')?.blur(); close(); };
-  $('finish').onclick = finishRelease;
+  $('shut').onclick = close;
   $('release').onsubmit = e => {
     e.preventDefault();
     const text = $('burden').value.trim();
     if (!text) return;
-    floatLantern(text);
-    released++;
-    $('burden').value = '';
-    $('released').textContent = `${released}개를 띄워 보냈습니다. 더 있다면 계속 적어도 좋습니다.`;
-    $('finish').disabled = false;
-    $('burden').focus();
-    ring([262 + (released % 4) * 66, 523], 3);
+    burden = text;
+    close();
+    sky = new THREE.Group();
+    add(sky, G.ball, mat(0xe8b45a, { emissive: 0xb06a20 }), [0.7, 0.8, 0.7], [0, 0, 0]);
+    const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: words(text, 640, 80, 30, '#fff3d6'), transparent: true, depthTest: false }));
+    tag.scale.set(4.8, 0.6, 1);
+    tag.position.y = -1.2;
+    sky.add(tag);
+    sky.position.set(0, 2.2, -7.5);
+    scene.add(sky);
+    step = 5; keep(); apply(); faceAltar();
+    ring([262, 392, 523, 784], 5);
     note('글자가 연등이 되어 떠오릅니다.');
+    setTimeout(ending, 6000);
   };
 }
-function finishRelease() {
-  if (!released) return;
-  $('burden')?.blur();
-  close();
-  step = LAST; hint = 0; keep(); apply(); faceAltar();
-  ring([262, 392, 523, 784], 5);
-  note('내려놓은 마음들이 새벽빛 속으로 떠오릅니다.');
-  setTimeout(ending, 6000);
-}
 function ending() {
+  close();
+  const box = $('epilogue');
+  box.className = '';
+  box.innerHTML = '';
   const lines = [
     '새벽이 밝았습니다.',
-    '밤새 닫혀 있던 것은 산사의 문이 아니었습니다.',
-    '놓지 못해 꼭 쥐고 있던, 당신의 마음이었습니다.',
-    '손을 펴자 그 자리로 새벽빛이 들어옵니다.',
-    released ? `띄워 보낸 ${released}개의 마음은 연등이 되어 산 너머로 오릅니다.` : '내려놓은 마음은 연등이 되어 산 너머로 오릅니다.',
-    '이제 산문은 언제든 열려 있습니다.<br>가벼워진 걸음으로, 천천히 내려가세요.',
+    '밤새 당신을 가둔 것은 산문도, 법당의 문도 아니었습니다.',
+    '쥐고 있던 것을 하나씩 내려놓을 때마다 문은 조금씩 열렸고,',
+    '마지막에는 문보다 먼저 숨이 열렸습니다.',
+    burden ? `'${burden}' 은 이제 작은 등이 되어 천천히 멀어집니다.` : '내려놓은 마음은 작은 등이 되어 천천히 멀어집니다.',
+    '쫓아오던 그림자는 오래 외면해 온 당신의 마음이었는지도 모릅니다. 이제 그것도 곁에 나란히 앉아 있습니다.',
+    '닫혀 있던 것은 산사가 아니라 마음이었고,',
+    '마음에도 새벽은 옵니다.',
   ];
-  $('panel').innerHTML = `<p class="end">${lines.map((t, i) => `<span style="animation-delay:${i * 1.4}s">${t}</span>`).join('')}</p><div><button id="stayHere">법당에 머물기</button><button id="again">법당 수수께끼 다시</button></div>`;
-  $('panel').hidden = false;
-  $('stayHere').onclick = close;
+  lines.forEach((text, i) => {
+    const p = document.createElement('p');
+    p.textContent = text;
+    if (i >= lines.length - 2) p.className = 'end';
+    p.style.animationDelay = `${0.6 + i * 2.8}s`;
+    box.appendChild(p);
+  });
+  const row = document.createElement('div');
+  row.innerHTML = '<button id="stayHere">법당에 머물기</button><button id="again">법당 수수께끼 다시</button>';
+  row.style.animationDelay = `${0.6 + lines.length * 2.8}s`;
+  box.appendChild(row);
+  box.hidden = false;
+  box.onclick = () => box.classList.add('all'); // 화면을 누르면 한 번에 보인다
+  $('stayHere').onclick = () => { box.hidden = true; if (step === 5) note('새벽빛 속에서 법당 구석구석에 금빛이 어른거립니다.'); };
   $('again').onclick = () => { step = 0; keep(); location.reload(); };
 }
 
@@ -599,11 +757,10 @@ canvas.addEventListener('pointerdown', e => { down = fingers.size === 1 ? { x: e
 canvas.addEventListener('pointerup', e => {
   if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8) return;
   ray.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2), camera);
-  const targets = [...boards, ...memory.filter(m => m.lamp.visible).flatMap(m => [m.lamp, m.tag]), ...lanterns.filter(l => l.orb.visible).map(l => l.orb)];
+  const targets = [...boards, ...(chest.visible ? [chest.children[0], chestTag] : []), ...memory.filter(m => m.lamp.visible).flatMap(m => [m.lamp, m.tag])];
   const found = ray.intersectObjects(targets)[0]?.object;
   if (!found) return;
-  if (found.userData.board) return riddle();
-  if (found.userData.lantern) return pressLantern(found);
+  if (found.userData.board || found.userData.chest) return riddle();
   if (step !== 1) return;
   const chosen = memory.find(m => m.key === found.userData.lamp);
   path.push(chosen.key);
@@ -615,7 +772,8 @@ canvas.addEventListener('pointerup', e => {
     path = []; apply(); note('바람에 등이 꺼졌습니다. 처음부터 다시.');
   } else if (path.length === 4) {
     step = 2; hint = 0; keep(); apply(); ring([330, 495, 660], 3);
-    note('광배가 환하게 빛나고, 불단 위로 세 개의 연등이 내려옵니다.');
+    note('광배가 환하게 빛납니다.');
+    setTimeout(riddle, 1500);
   }
 });
 $('riddleBtn').onclick = () => $('panel').hidden ? riddle() : close();
@@ -652,11 +810,12 @@ renderer.setAnimationLoop(() => {
     dust.position.y = Math.sin(now / 6000) * 0.25;
   }
   if (!calm) for (const m of mists) m.position.x = m.userData.x + Math.sin(now / 9000 + m.userData.x) * 2.2;
-  for (const s of skies) {
-    const u = s.userData;
-    if (s.position.y < u.top) s.position.y += 0.012;
-    s.position.x = u.baseX + Math.sin(now / 900 + u.phase) * 0.3;
+  const dtS = Math.min(0.05, (now - (loopLast || now)) / 1000); loopLast = now;
+  if (sky) { // 연등은 하늘 끝으로 올라가 사라진다
+    sky.position.y += 0.9 * dtS; sky.position.x = Math.sin(now / 900) * 0.3;
+    if (sky.position.y > 11) { scene.remove(sky); sky = null; }
   }
+  tickBonus(now);
   renderer.render(scene, camera);
 });
 
