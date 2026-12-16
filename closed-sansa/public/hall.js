@@ -379,6 +379,10 @@ function connect() {
     if (m.type === 'leave') leave(m.id);
     if (m.type === 'act') perform(m.id, m.act);
     if (m.type === 'skin') setSkin(m.id, m.skin);
+    if (m.type === 'lantern') {
+      const p = people.get(m.id);
+      if (p) floatLantern(String(m.text || '').slice(0, 20), { x: p.root.position.x, z: p.root.position.z, name: `${p.info.name} 님` });
+    }
     showCount();
   };
   socket.onclose = () => {
@@ -700,21 +704,27 @@ function riddle() {
 // 적은 글은 이 화면에만 그려지고, 저장하지도 보내지도 않는다.
 // 적은 글은 이 화면에만 그려지고, 저장하지도 보내지도 않는다. 연등은 몇 번이든 날릴 수 있다.
 const skies = [];
-function floatLantern(text) {
+function floatLantern(text, other) { // other: 다른 사람의 연등(그 사람의 자리와 이름)
   const lamp = new THREE.Group();
-  add(lamp, G.ball, mat(0xe8b45a, { emissive: 0xb06a20 }), [0.7, 0.8, 0.7], [0, 0, 0]);
+  add(lamp, G.ball, mat(other ? 0xf0c878 : 0xe8b45a, { emissive: 0xb06a20 }), other ? [0.45, 0.52, 0.45] : [0.7, 0.8, 0.7], [0, 0, 0]);
   const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: words(text, 640, 80, 30, '#fff3d6'), transparent: true, depthTest: false }));
-  tag.scale.set(4.8, 0.6, 1);
-  tag.position.y = -1.2;
+  tag.scale.set(other ? 4.2 : 4.8, other ? 0.52 : 0.6, 1);
+  tag.position.y = other ? -0.95 : -1.2;
+  if (other) { // 누구의 연등인지 이름을 아래에 작게 적는다
+    const who = new THREE.Sprite(new THREE.SpriteMaterial({ map: words(other.name, 640, 80, 22, '#cdbf9c'), transparent: true, depthTest: false }));
+    who.scale.set(3.2, 0.4, 1);
+    who.position.y = -1.5;
+    lamp.add(who);
+  }
   lamp.add(tag);
-  lamp.position.set((Math.random() - 0.5) * 5, 2.2, -7.5 - Math.random() * 3);
+  if (other) lamp.position.set(other.x, 1.7, other.z); else lamp.position.set((Math.random() - 0.5) * 5, 2.2, -7.5 - Math.random() * 3);
   lamp.userData.sway = Math.random() * 6;
   scene.add(lamp);
   skies.push(lamp);
-  if (skies.length > 24) { const old = skies.shift(); scene.remove(old); }
+  if (skies.length > 60) { const old = skies.shift(); scene.remove(old); }
 }
 function letGo(first = true) {
-  $('panel').innerHTML = `<p>${first ? '마지막입니다. ' : ''}오늘 내려놓고 싶은 것을 한 줄 적으세요.<br>적은 글은 저장하거나 보내지 않습니다.</p><form id="release"><input id="burden" maxlength="20" autocomplete="off" aria-label="내려놓고 싶은 것"><div><button>띄워 보내기</button><button type="button" id="shut">닫기</button></div></form>`;
+  $('panel').innerHTML = `<p>${first ? '마지막입니다. ' : ''}오늘 내려놓고 싶은 것을 한 줄 적으세요.<br>적은 글은 저장되지 않지만, 지금 이 법당에 있는 모든 사람의 화면에 연등으로 떠오릅니다.</p><form id="release"><input id="burden" maxlength="20" autocomplete="off" aria-label="내려놓고 싶은 것"><div><button>띄워 보내기</button><button type="button" id="shut">닫기</button></div></form>`;
   $('panel').hidden = false;
   $('shut').onclick = close;
   $('burden').focus();
@@ -725,6 +735,7 @@ function letGo(first = true) {
     burden = text;
     close();
     floatLantern(text);
+    if (socket?.readyState === 1) socket.send(JSON.stringify({ lantern: text })); // 같은 법당 사람에게 글을 전한다
     ring([262, 392, 523, 784], first ? 5 : 3);
     if (first) {
       step = 5; keep(); apply(); faceAltar();
